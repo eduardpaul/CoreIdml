@@ -32,12 +32,14 @@ undeclared colour or style, or a disallowed value (`"fit": "cover"`), is an erro
   "paragraphStyles": [ ... ],
   "masters": [ ... ],
   "pages": [ ... ],
-  "conditions": [ ... ]
+  "conditions": [ ... ],
+  "bookmarks": [ ... ]
 }
 ```
 
 Applied in this order: colours, gradients, object styles, character styles, paragraph styles, conditions, masters,
-pages. A colour, style or condition must be declared (in
+pages, then the hyperlinks, anchors and bookmarks (see [Hyperlinks and bookmarks](#hyperlinks-and-bookmarks)). A
+colour, style or condition must be declared (in
 the spec, or already in the document for `idml_apply`) before use.
 
 ## `page`: the page setup (`idml_create` only)
@@ -301,6 +303,7 @@ Every item has `type` (default `text`), `x`, `y`, `width`, `height`, and optiona
 | `gradientAngle` | With a gradient `fill` or `stroke`: its angle in degrees, counter-clockwise. |
 | `wrap` | Text wrap: the text of other frames goes around the item. `boundingBox` (its box), `objectShape` (its outline: ellipses, rounded corners), `jumpObject` (no text beside it), `nextColumn` (the text after it goes to the next column), `none`. See [Text wrap](#text-wrap). |
 | `wrapOffset`, `wrapSide`, `wrapInverse` | The gap kept around the item (a margins object in `unit`; `objectShape` uses `top` all round); `both` (default), `left`, `right`, `towardsSpine`, `awayFromSpine` or `largest` (the wider side of each line); `true` keeps the text inside the item instead. |
+| `hyperlink` | A click on the item (frame, shape, image) goes to a URL, a page or an anchor: see [Hyperlinks and bookmarks](#hyperlinks-and-bookmarks). Pages only, not masters. |
 
 By `type`:
 
@@ -309,7 +312,8 @@ By `type`:
   - `paragraphs`: mixed formatting, after `text`. Each has `text`, `style` (paragraph style), format fields and
     `runs`; each run has `text`, `style` (a **character** style) and character format fields, or `marker`:
     `"pageNumber"` for the page number (see [`masters`](#masters)). Paragraphs and runs take `conditions` (see
-    [`conditions`](#conditions)).
+    [`conditions`](#conditions)). A run's `hyperlink` makes its text a link and its `anchor` names the place where
+    it starts (see [Hyperlinks and bookmarks](#hyperlinks-and-bookmarks)).
   - `columns`, `columnGutter`, `inset` (a margins object), `verticalAlign` (`top`, `center`, `bottom`, `justify`).
   - `continueFrom`: `name` of an earlier text frame whose story continues here (threaded); no text of its own.
   - `autoSize`: the frame grows or shrinks to its text: `height` (down from its top: captions, boxes whose text
@@ -341,6 +345,40 @@ By `type`:
   - `cellStyle`, `headerStyle`: paragraph styles. `headerFill`: a swatch. `alternateFill`: a swatch for every other
     body row, from the first below the header (zebra stripes).
   - `stroke` and `strokeWeight` draw the cell borders; `fill` is the frame's background.
+
+### Hyperlinks and bookmarks
+
+A run's text, or a whole item, links with `hyperlink`, which goes to one of:
+
+- `url`: a web address, or `mailto:name@example.com` for an email;
+- `page`: a page of the document, 0-based (pages the spec adds count);
+- `anchor`: a text anchor, named by a run's `anchor` (anywhere in the spec, before or after the link) or one the
+  document has (`idml_summarize` section `hyperlinks` lists `anchors`).
+
+It may also have `name` (default: the run's text, or "Hyperlink" for an item), `visible` (a rectangle around it in
+the PDF; default `false`) and `borderColor` (`Black` by default, `Blue`, `Red`, `Green` and InDesign's other
+interface colours).
+
+```json
+"runs": [
+  { "text": "Visit " },
+  { "text": "our website", "hyperlink": { "url": "https://example.com" } },
+  { "text": ", or read " },
+  { "text": "the results", "hyperlink": { "anchor": "Results" } }
+]
+...
+"runs": [ { "text": "Results", "anchor": "Results" } ]
+```
+
+`bookmarks` at the top level are the PDF's outline: each has `name`, `page` or `anchor`, and `children` (bookmarks
+nested under it):
+
+```json
+"bookmarks": [ { "name": "Introduction", "page": 0, "children": [ { "name": "Results", "anchor": "Results" } ] } ]
+```
+
+A linked run is plain text in one paragraph (no `"\n"`, no `marker`). Masters take no links or anchors (their items
+are drawn on each of their pages). Cross-references, and changing or removing links later: `idml_hyperlinks`.
 
 ### Text wrap
 
@@ -412,6 +450,7 @@ Small fixes do not need the spec again: `idml_edit_item` moves and resizes (**in
 ## Not supported
 
 Polygons and free paths, effects other than opacity. Condition sets in the spec (`idml_conditions` defines and
-applies them). On masters: primary text frames, one-page masters in a facing
+applies them). In the spec: cross-references, links on masters, link highlight and width (all through
+`idml_hyperlinks` after creation). On masters: primary text frames, one-page masters in a facing
 document, Hide Master Items per spread (`idml_set_master` does it), master items overridden on a page (only through
 the library's `Page.OverrideMasterItem`).

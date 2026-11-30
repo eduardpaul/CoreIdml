@@ -294,6 +294,12 @@ public sealed class ConditionCatalog
                 $"Condition '{condition.Name}' is applied to {used} run(s) of text. Say what happens to that text: deleteText false keeps it without " +
                 "the condition (unconditional, so shown, when it has no other condition), deleteText true deletes it.");
         }
+        if (used > 0 && deleteText == true)
+        {
+            document.Hyperlinks.CheckAnchorsNotUsed(StoriesUsing([reference])
+                .SelectMany(story => story.Element.Descendants("CharacterStyleRange"))
+                .Where(run => ConditionalTextEditing.References(run).Contains(reference)));
+        }
         condition.Element.Remove();
         foreach (var pair in document.DesignMap.Descendants("VisibilityPair").Where(pair => pair.Attribute("Condition")?.Value == reference).ToList())
         {
@@ -321,6 +327,12 @@ public sealed class ConditionCatalog
                 ConditionalTextEditing.SetReferences(run, references.Where(other => other != reference), order);
                 return true;
             }, visibility);
+        }
+        if (deleteText == true)
+        {
+            // Hyperlinks and cross-references whose text went with it go too (from memory: InDesign removes a hyperlink
+            // when its source text is deleted).
+            document.Hyperlinks.RemoveSourceless();
         }
         return used;
     }

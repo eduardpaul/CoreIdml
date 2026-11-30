@@ -67,7 +67,8 @@ internal static class SpecSchema
             "index":{"type":"integer","minimum":0,"description":"Draw on this existing page. Without it, idml_create uses the next page and idml_apply appends one."},
             "margins":{"$ref":"#/$defs/spacing"},
             "master":{"type":"string","description":"Master name or prefix, or none. Default the first master"},
-            "items":{"type":"array","items":{"$ref":"#/$defs/item"}}}}}}},
+            "items":{"type":"array","items":{"$ref":"#/$defs/item"}}}}},
+          "bookmarks":{"type":"array","description":"The PDF outline: titles going to a page or a run's anchor, made after the pages","items":{"$ref":"#/$defs/bookmark"}}}},
         "spacing":{"type":"object","description":"Sides fall back to all, then 0","properties":{"all":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"left":{"type":"number"}}},
         "style":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","required":["name"],"properties":{"name":{"type":"string"},"basedOn":{"type":"string","description":"Declared before this one"}},"description":"Updated when the name exists"},
         "format":{"type":"object","description":"Runs and character styles take only the character fields: font, fontStyle, size, color, tint, underline, strikeThrough, tracking, caps, position, stroke, strokeWeight, strokeTint, skew, noBreak and the underline and strikeThrough options. For lists, prefer a paragraph style with list set.","properties":{
@@ -167,7 +168,7 @@ internal static class SpecSchema
           "paragraphs":{"type":"array","description":"text: after text","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{
             "text":{"type":"string"},"style":{"type":"string","description":"Paragraph style"},
             "conditions":{"type":"array","items":{"type":"string"},"description":"Conditional text: the whole paragraph with its break"},
-            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"},"marker":{"type":"string","enum":["pageNumber"],"description":"Instead of text: the page number, each page's own on a master"},
+            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"},"marker":{"type":"string","enum":["pageNumber"],"description":"Instead of text: the page number, each page's own on a master"},"hyperlink":{"$ref":"#/$defs/hyperlink","description":"The run's text links (pages, not masters)"},"anchor":{"type":"string","description":"Names a text anchor at the run's start, for hyperlinks and bookmarks"},
               "conditions":{"type":"array","items":{"type":"string"},"description":"Conditional text"}}}}}}},
           "columns":{"type":"integer","minimum":1,"description":"text"},"columnGutter":{"type":"number","description":"text"},
           "inset":{"$ref":"#/$defs/spacing","description":"text"},
@@ -190,7 +191,15 @@ internal static class SpecSchema
           "headerFill":{"type":"string","description":"table: swatch"},"alternateFill":{"type":"string","description":"table: swatch of every other body row"},"cellInset":{"type":"number","description":"table"},
           "x2":{"type":"number","description":"line: end; default x + width"},"y2":{"type":"number","description":"line: default y + height"},
           "startArrow":{"type":"string","enum":["none","simple","simpleWide","triangle","triangleWide","barbed","curved","circle","circleSolid","square","squareSolid","bar"],"description":"line: arrowhead at x/y, sized by strokeWeight"},
-          "endArrow":{"type":"string","enum":["none","simple","simpleWide","triangle","triangleWide","barbed","curved","circle","circleSolid","square","squareSolid","bar"],"description":"line: arrowhead at x2/y2"}}}}
+          "endArrow":{"type":"string","enum":["none","simple","simpleWide","triangle","triangleWide","barbed","curved","circle","circleSolid","square","squareSolid","bar"],"description":"line: arrowhead at x2/y2"},
+          "hyperlink":{"$ref":"#/$defs/hyperlink","description":"A click on the item goes there (pages, not masters)"}}},
+        "hyperlink":{"type":"object","description":"One of url, page, anchor","properties":{
+          "url":{"type":"string","description":"Web address; mailto: for email"},"page":{"type":"integer","minimum":0,"description":"0-based page of the document"},
+          "anchor":{"type":"string","description":"A run's anchor (or one the document has)"},"name":{"type":"string","description":"Default the text"},
+          "visible":{"type":"boolean","description":"Visible rectangle; default false"},"borderColor":{"type":"string","description":"Black (default), Blue, Red, Green..."}}},
+        "bookmark":{"type":"object","required":["name"],"description":"One of page, anchor","properties":{
+          "name":{"type":"string"},"page":{"type":"integer","minimum":0,"description":"0-based"},"anchor":{"type":"string"},
+          "children":{"type":"array","description":"Nested bookmarks","items":{"$ref":"#/$defs/bookmark"}}}}}
         """;
 
     /// <summary>The members of <paramref name="members"/> as one line of JSON (it is checked to be valid JSON too).</summary>

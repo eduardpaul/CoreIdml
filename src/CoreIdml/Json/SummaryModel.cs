@@ -90,6 +90,9 @@ public sealed class DocumentSummary
     /// <summary>Bookmarks as a tree of titles (the PDF outline).</summary>
     public List<BookmarkSummary>? Bookmarks { get; set; }
 
+    /// <summary>Named text anchors: hyperlink, cross-reference and bookmark destinations in the text.</summary>
+    public List<AnchorSummary>? Anchors { get; set; }
+
     /// <summary>
     /// Master pages: what repeats on the pages applying them. With a page filter, only the masters those pages show
     /// (with the masters they are based on).
@@ -171,6 +174,12 @@ public sealed class HyperlinkSummary
 
     /// <summary>Hidden from InDesign's Hyperlinks panel (tables of contents and indexes make these).</summary>
     public bool? Hidden { get; set; }
+
+    /// <summary>The hyperlink's id (<c>idml_hyperlinks</c> takes it, or the name).</summary>
+    public string? Id { get; set; }
+
+    /// <summary>A cross-reference's format ("Full Paragraph &amp; Page Number").</summary>
+    public string? Format { get; set; }
 }
 
 public sealed class BookmarkSummary
@@ -178,6 +187,27 @@ public sealed class BookmarkSummary
     public string Title { get; set; } = string.Empty;
 
     public List<BookmarkSummary>? Children { get; set; }
+
+    public string? Id { get; set; }
+
+    /// <summary>A page destination: the page's name.</summary>
+    public string? Page { get; set; }
+
+    /// <summary>A text anchor destination: its name.</summary>
+    public string? Anchor { get; set; }
+
+    /// <summary>A page item destination: its id.</summary>
+    public string? ItemId { get; set; }
+}
+
+public sealed class AnchorSummary
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string StoryId { get; set; } = string.Empty;
+
+    /// <summary>A paragraph destination (what cross-references to a paragraph point at), not a text anchor.</summary>
+    public bool? Paragraph { get; set; }
 }
 
 public sealed class PageSummary

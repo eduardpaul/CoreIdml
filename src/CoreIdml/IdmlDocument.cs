@@ -62,6 +62,9 @@ public sealed partial class IdmlDocument : IDisposable
     /// <summary>XML structure tags (Window &gt; Utilities &gt; Tags in InDesign).</summary>
     public TagCatalog Tags { get; }
 
+    /// <summary>Hyperlinks, cross-references, text anchors and bookmarks.</summary>
+    public HyperlinkCatalog Hyperlinks => new(this);
+
     /// <summary>Default page size from the document preferences.</summary>
     public Size PageSize
     {

@@ -275,6 +275,36 @@ export interface RunSpec extends TextFormat {
   marker?: 'pageNumber';
   /** Conditional text: conditions of {@link DocumentSpec.conditions} (or the document) on this run. */
   conditions?: string[];
+  /** The run's text is a hyperlink (on pages, not masters). */
+  hyperlink?: HyperlinkSpec;
+  /** Names a text anchor at the run's start, for hyperlinks and bookmarks. */
+  anchor?: string;
+}
+
+/** Where a hyperlink goes: one of `url`, `page` and `anchor`. */
+export interface HyperlinkSpec {
+  /** A web address, or `mailto:` for an email address. */
+  url?: string;
+  /** A page of the document, 0-based. */
+  page?: number;
+  /** A run's anchor, or a text anchor the document has. */
+  anchor?: string;
+  /** The hyperlink's name; default its text. */
+  name?: string;
+  /** Visible rectangle; default false. */
+  visible?: boolean;
+  /** The rectangle's colour: `Black` (default), `Blue`, `Red`, `Green` and InDesign's other interface colours. */
+  borderColor?: string;
+}
+
+/** A bookmark (the PDF outline): a title going to a page or an anchor, with bookmarks nested under it. */
+export interface BookmarkSpec {
+  name: string;
+  /** A page of the document, 0-based. */
+  page?: number;
+  /** A text anchor's name. */
+  anchor?: string;
+  children?: BookmarkSpec[];
 }
 
 export interface ParagraphSpec extends TextFormat {
@@ -377,6 +407,8 @@ export interface ItemSpec {
   /** Swatch of every other body row, from the first (zebra stripes). */
   alternateFill?: string;
   cellInset?: number;
+  /** A click on the item goes to this URL, page or anchor (on pages, not masters). */
+  hyperlink?: HyperlinkSpec;
   [field: string]: unknown;
 }
 
@@ -423,6 +455,8 @@ export interface DocumentSpec {
   pages?: PageSpec[];
   /** Conditions of conditional text, used by paragraphs' and runs' `conditions`. */
   conditions?: ConditionSpec[];
+  /** Bookmarks (the PDF outline), made after the pages. */
+  bookmarks?: BookmarkSpec[];
   [field: string]: unknown;
 }
 
@@ -629,6 +663,8 @@ export interface DocumentSummary extends JsonObject {
   bookmarks?: BookmarkSummary[];
   /** Master pages and their items (with a page filter, those the pages show). */
   masters?: MasterSummary[];
+  /** Named text anchors: where hyperlinks, cross-references and bookmarks can go in the text. */
+  anchors?: AnchorSummary[];
 }
 
 export interface ConditionSummary extends JsonObject {
@@ -657,11 +693,27 @@ export interface HyperlinkSummary extends JsonObject {
   anchor?: string;
   /** Hidden from InDesign's Hyperlinks panel (tables of contents and indexes make these). */
   hidden?: boolean;
+  /** The hyperlink's id (`idml_hyperlinks` takes it, or the name). */
+  id?: string;
+  /** A cross-reference's format, e.g. `Full Paragraph & Page Number`. */
+  format?: string;
 }
 
 export interface BookmarkSummary extends JsonObject {
   title: string;
   children?: BookmarkSummary[];
+  id?: string;
+  /** Destination: a page (its name), a text anchor (its name) or a page item (its id). */
+  page?: string;
+  anchor?: string;
+  itemId?: string;
+}
+
+export interface AnchorSummary extends JsonObject {
+  name: string;
+  storyId: string;
+  /** A paragraph destination (what cross-references to a paragraph point at). */
+  paragraph?: boolean;
 }
 
 export interface XmlNode extends JsonObject {

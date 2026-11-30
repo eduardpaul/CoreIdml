@@ -31,6 +31,9 @@ public sealed class DocumentSpec
 
     public List<PageSpec>? Pages { get; set; }
 
+    /// <summary>Bookmarks (the PDF outline), made after the pages: to a page or to an anchor of a run.</summary>
+    public List<BookmarkSpec>? Bookmarks { get; set; }
+
     /// <summary>
     /// Conditions of conditional text, defined before the pages; runs and paragraphs list theirs in
     /// <see cref="RunSpec.Conditions"/> and <see cref="ParagraphSpec.Conditions"/>. A condition already in the document
@@ -668,6 +671,9 @@ public sealed class ItemSpec
     public string? AlternateFill { get; set; }
 
     public double? CellInset { get; set; }
+
+    /// <summary>A click on the item (a frame, shape or image) goes to this URL, page or anchor.</summary>
+    public HyperlinkSpec? Hyperlink { get; set; }
 }
 
 public sealed class ParagraphSpec : TextFormatSpec
@@ -697,6 +703,47 @@ public sealed class RunSpec : TextFormatSpec
 
     /// <summary>Conditions of conditional text on the run (see <see cref="DocumentSpec.Conditions"/>).</summary>
     public List<string>? Conditions { get; set; }
+    /// <summary>The run's text is a hyperlink to this URL, page or anchor.</summary>
+    public HyperlinkSpec? Hyperlink { get; set; }
+
+    /// <summary>A named text anchor at the run's start, which hyperlinks and bookmarks can go to.</summary>
+    public string? Anchor { get; set; }
+}
+
+/// <summary>Where a hyperlink goes: one of <see cref="Url"/>, <see cref="Page"/> and <see cref="Anchor"/>.</summary>
+public sealed class HyperlinkSpec
+{
+    /// <summary>A web address, or mailto: for an email address.</summary>
+    public string? Url { get; set; }
+
+    /// <summary>A page of the document, 0-based.</summary>
+    public int? Page { get; set; }
+
+    /// <summary>The name of a text anchor (a run's <see cref="RunSpec.Anchor"/>, or one in the document).</summary>
+    public string? Anchor { get; set; }
+
+    /// <summary>The hyperlink's name; default its text.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Visible rectangle; default false.</summary>
+    public bool? Visible { get; set; }
+
+    /// <summary>The visible rectangle's colour: Black (default), Blue, Red, Green and InDesign's other interface colours.</summary>
+    public string? BorderColor { get; set; }
+}
+
+/// <summary>A bookmark: a title in the PDF outline going to a page or an anchor, with bookmarks nested under it.</summary>
+public sealed class BookmarkSpec
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>A page of the document, 0-based.</summary>
+    public int? Page { get; set; }
+
+    /// <summary>The name of a text anchor.</summary>
+    public string? Anchor { get; set; }
+
+    public List<BookmarkSpec>? Children { get; set; }
 }
 
 /// <summary>Data for filling a template (see <see cref="TemplateData"/>).</summary>

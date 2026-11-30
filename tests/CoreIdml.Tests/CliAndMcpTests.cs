@@ -885,6 +885,8 @@ public class CliAndMcpTests
         var paragraph = definitions.GetProperty("item").GetProperty("properties").GetProperty("paragraphs").GetProperty("items");
         AssertFields(typeof(ParagraphSpec), paragraph.GetProperty("properties"));
         AssertFields(typeof(RunSpec), paragraph.GetProperty("properties").GetProperty("runs").GetProperty("items").GetProperty("properties"));
+        AssertFields(typeof(HyperlinkSpec), definitions.GetProperty("hyperlink").GetProperty("properties"));
+        AssertFields(typeof(BookmarkSpec), definitions.GetProperty("bookmark").GetProperty("properties"));
         Assert.Equal("#/$defs/spec", schema.GetProperty("properties").GetProperty("spec").GetProperty("$ref").GetString());
 
         static void AssertFields(Type model, JsonElement properties)

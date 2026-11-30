@@ -209,6 +209,12 @@ internal static class ConditionalTextEditing
         {
             return 0;
         }
+        // Spans covering part of a hyperlink or cross-reference source are refused before anything changes.
+        foreach (var (span, _) in edits)
+        {
+            CheckLinkEdge(span.First, span.StartOffset is > 0, start: true, story);
+            CheckLinkEdge(span.Last, span.EndOffset is { } endOffset && endOffset < span.Last.Value.Length, start: false, story);
+        }
         var root = story.Element;
         StripLayoutWhitespace(root);
         ExpandHiddenText(root);
@@ -230,7 +236,7 @@ internal static class ConditionalTextEditing
                     last = first;
                 }
             }
-            ranges.Add((first, last, change));
+            ranges.Add((LinkEdge(first, start: true, story), LinkEdge(last, start: false, story), change));
         }
         foreach (var (first, last, _) in ranges)
         {
@@ -294,6 +300,50 @@ internal static class ConditionalTextEditing
 
     // ---- splitting ---------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Where a span's edge splits its run when the edge is in a hyperlink or cross-reference source
+    /// (<c>HyperlinkTextSource</c>, <c>CrossReferenceSource</c>, inside the run): a span that starts (or ends) where
+    /// the source does takes the whole source, so the run is split around it and the source keeps its text. A span
+    /// covering only part of a source is refused (from memory: no sample has conditional text in a hyperlink;
+    /// InDesign allows it, but its <c>HiddenText</c> would then sit inside the source, which this code does not write).
+    /// </summary>
+    private static void CheckLinkEdge(XElement edge, bool cutsInside, bool start, Story story)
+    {
+        if (cutsInside && edge.Ancestors().TakeWhile(ancestor => ancestor.Name.LocalName != "CharacterStyleRange")
+                .FirstOrDefault(ancestor => ancestor.Name.LocalName is "HyperlinkTextSource" or "CrossReferenceSource") is { } source)
+        {
+            throw new IdmlException($"Story \"{story.Id}\": conditions go on a whole hyperlink or cross-reference (\"{source.Attribute("Name")?.Value}\"), not on part of its text.");
+        }
+        LinkEdge(edge, start, story);
+    }
+
+    private static XElement LinkEdge(XElement edge, bool start, Story story)
+    {
+        var run = RunOf(edge);
+        var current = edge;
+        while (current.Parent is { } parent && parent != run)
+        {
+            var siblings = parent.Elements().Where(element => element.Name != IdmlXml.Properties).ToList();
+            var atEdge = start ? siblings.FirstOrDefault() == current : siblings.LastOrDefault() == current;
+            if (parent.Name.LocalName is "HyperlinkTextSource" or "CrossReferenceSource")
+            {
+                if (!atEdge)
+                {
+                    throw new IdmlException($"Story \"{story.Id}\": conditions go on a whole hyperlink or cross-reference (\"{parent.Attribute("Name")?.Value}\"), not on part of its text.");
+                }
+                current = parent;
+                continue;
+            }
+            if (!atEdge)
+            {
+                break;
+            }
+            current = parent;
+        }
+        // Back down to the edge when no source was crossed: only a source changes where the run splits.
+        return current.Name.LocalName is "HyperlinkTextSource" or "CrossReferenceSource" ? current : edge;
+    }
+
     /// <summary>Cuts a Content element at <paramref name="offset"/>; returns the new element holding the rest.</summary>
     private static XElement SplitContent(XElement content, int offset)
     {
@@ -337,6 +387,11 @@ internal static class ConditionalTextEditing
     /// <summary>Puts all hidden text of the story back at its place, as InDesign shows it once its conditions are visible.</summary>
     private static void ExpandHiddenText(XElement root)
     {
+        // Checked before anything moves, so a refused story is left as it was.
+        if (root.Descendants("HiddenText").FirstOrDefault(hidden => hidden.Parent?.Name.LocalName != "CharacterStyleRange") is { } misplaced)
+        {
+            throw new IdmlException(IdmlErrorKind.Unsupported, $"Hidden conditional text inside a {misplaced.Parent?.Name.LocalName} element (not a character range) is not supported.");
+        }
         while (root.Descendants("HiddenText").FirstOrDefault() is { } hidden)
         {
             Unwrap(hidden);

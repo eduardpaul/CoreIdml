@@ -13,7 +13,7 @@ namespace CoreIdml.Pdf.Tests;
 /// the reference.pdf of doc-samples 11-long-links-bookmarks, 11-long-toc-index and 11-long-data-merge): a link
 /// annotation over each source, named destinations <c>document.indd:Name:key</c>, and the bookmarks as the outline.
 /// </summary>
-public sealed class HyperlinkTests
+public sealed partial class HyperlinkTests
 {
     private const string Url = "https://example.com/netherfield";
 

@@ -97,7 +97,13 @@ Pantone colour) is a colour with `spot: true`; use one only when the job prints 
 for PDF/X: `pdfX: "X-4"` with `outputProfile` (their CMYK .icc; none is bundled, ask for it); RGB colours and images are
 tagged with a built-in sRGB profile (`rgbProfile` only if they ask for another); `"X-1a"` is refused for documents with transparency or RGB.
 Hyperlinks, cross-references and bookmarks become PDF links and the outline; `includeHyperlinks: false` and
-`includeBookmarks: false` leave them out.
+`includeBookmarks: false` leave them out. Make them with `hyperlink` and `anchor` on spec runs and items and
+`bookmarks` in the spec, or later with `idml_hyperlinks` (`action` add, edit, remove, update; `kind` hyperlink,
+crossReference, anchor, bookmark), which finds text as `idml_replace_text` does (`find`, or `storyId` with
+`runIndex`/`paragraphIndex`). A cross-reference goes to an anchor (`kind: anchor` with `paragraph: true` marks a
+heading) and its text, such as “Results” on page 4, is generated from the heading and its page: after text or
+layout changes, run `action: update`, as the user would update cross-references in InDesign. Conditions go on a whole
+link, never on part of one; show hidden text before linking across it or referring to it.
 
 The preview and PDF engine draws opacity, blend modes, shadows, glows and feathers (not bevel, emboss or satin, and
 shadows of text leave the text out); the spec writes only opacity and has no free paths. Design

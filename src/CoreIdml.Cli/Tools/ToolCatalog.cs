@@ -68,6 +68,7 @@ internal static class ToolCatalog
         .. LayoutTools.Definitions,
         .. PdfTools.Definitions,
         .. FileTools.Definitions,
+        HyperlinkTools.Definition,
         BatchTool.Definition,
         ConditionTools.Definition,
     ];

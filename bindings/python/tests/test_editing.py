@@ -115,6 +115,21 @@ class CreateAndFillTests(TempTestCase):
         self.assertEqual(items(summary, 2)[0]["text"], "Añadida")
         self.assertIn("Nota", summary["characterStyles"])
 
+    def test_a_spec_makes_hyperlinks_anchors_and_bookmarks(self):
+        spec = {"pages": [
+            {"items": [{"type": "text", "x": 36, "y": 36, "width": 300, "height": 60, "paragraphs": [{"runs": [
+                {"text": "Visit "}, {"text": "our site", "hyperlink": {"url": "https://example.com"}},
+                {"text": " or the "}, {"text": "results", "hyperlink": {"anchor": "Results"}}]}]}]},
+            {"items": [{"type": "text", "x": 36, "y": 36, "width": 300, "height": 60,
+                        "paragraphs": [{"runs": [{"text": "Results", "anchor": "Results"}]}]}]}],
+            "bookmarks": [{"name": "Results", "anchor": "Results"}]}
+        with Document.create(spec) as doc:
+            summary = doc.summary({"sections": ["hyperlinks"]})
+        self.assertEqual([(link["name"], link.get("url") or link.get("anchor")) for link in summary["hyperlinks"]],
+                         [("our site", "https://example.com"), ("results", "Results")])
+        self.assertEqual((summary["bookmarks"][0]["title"], summary["bookmarks"][0]["anchor"]), ("Results", "Results"))
+        self.assertEqual(summary["anchors"][0]["name"], "Results")
+
     def test_fill_takes_json_text_and_reports_every_key(self):
         with Document.open(ARTICLE) as doc:
             report = doc.fill('{"text": {"headline": "Titular nuevo", "nowhere": "x"}}')

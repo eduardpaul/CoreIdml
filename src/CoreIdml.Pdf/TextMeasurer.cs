@@ -26,6 +26,7 @@ public sealed class TextMeasurer : IDisposable
 {
     private readonly IdmlDocument measured;
     private readonly IdmlRenderer renderer;
+    private readonly Dictionary<string, Dictionary<string, string>> anchorFrames = new(StringComparer.Ordinal);
 
     public TextMeasurer(IdmlDocument document, PdfFontOptions? fonts = null)
     {
@@ -82,6 +83,32 @@ public sealed class TextMeasurer : IDisposable
         return new StoryFit(
             story.Id, true, oversetCharacters, layout.Lines.Count,
             Math.Max(0, full.Lines.Count - layout.Lines.Count), Math.Round(overflowPoints, 3), frameFits);
+    }
+
+    /// <summary>
+    /// The page a text anchor lands on once its story is composed in its frames as the PDF export composes it (null
+    /// when its text does not fit, or its frame is on the pasteboard): what a cross-reference's page number shows. Pass
+    /// it to <see cref="HyperlinkCatalog.UpdateCrossReferences"/> and <see cref="HyperlinkCatalog.AddCrossReference"/>.
+    /// </summary>
+    public Page? PageOf(TextAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        if (!anchorFrames.TryGetValue(anchor.Story.Id, out var frames))
+        {
+            frames = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (frameId, ops) in renderer.LayoutStory(anchor.Story).OpsByFrame)
+            {
+                foreach (var op in ops.OfType<Layout.AnchorOp>())
+                {
+                    foreach (var destination in op.Destinations)
+                    {
+                        frames.TryAdd(destination, frameId);
+                    }
+                }
+            }
+            anchorFrames[anchor.Story.Id] = frames;
+        }
+        return frames.TryGetValue(anchor.Id, out var frame) ? anchor.Story.Frames.FirstOrDefault(candidate => candidate.Id == frame)?.Page : null;
     }
 
     /// <summary>Fonts that were not found while measuring, and what replaced them (line breaks depend on them).</summary>

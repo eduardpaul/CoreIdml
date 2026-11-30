@@ -134,8 +134,8 @@ class Document:
         """A summary for programs and agents: pages, frames with positions and text, stories, links, styles, swatches,
         tags. Options: ``maxTextLength`` (200), ``includeRuns`` (False), ``includeResources`` (True), ``pages``
         (0-based indices) and ``sections`` (any of ``pages``, ``stories``, ``links``, ``offPage``, ``resources``,
-        ``conditions``, ``hyperlinks``, ``masters``; conditions, hyperlinks and bookmarks are listed when the document
-        has them)."""
+        ``conditions``, ``hyperlinks``, ``masters``; conditions, hyperlinks, bookmarks and text anchors are listed when
+        the document has them)."""
         text = ctypes.c_void_p()
         check(native().coreidml_document_summary(self._open_handle(), _json(options, "options"), ctypes.byref(text)))
         return _take_json(text)

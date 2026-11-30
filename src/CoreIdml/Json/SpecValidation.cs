@@ -344,6 +344,7 @@ public static partial class IdmlJson
             }
             CheckItems(pages[p].Items, pagePath, "items", pageFrames, name => document.FindPageItem(name) is TextFrame);
         }
+        FindLinkErrors(document, spec, pageCount, (path, message, kind) => Add(path, message, kind));
         return errors;
     }
 

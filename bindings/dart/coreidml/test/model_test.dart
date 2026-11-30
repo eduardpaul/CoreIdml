@@ -168,6 +168,32 @@ void main() {
       expect(() => doc.summary({'maxTextLength': 'long'}), throwsIdml(CoreIdmlStatus.invalidArgument));
     });
 
+    test('a spec makes hyperlinks, anchors and bookmarks; the summary lists them', () {
+      final doc = IdmlDocument.create({
+        'pages': [
+          {
+            'items': [
+              {'type': 'text', 'x': 36, 'y': 36, 'width': 300, 'height': 60, 'paragraphs': [
+                {'runs': [{'text': 'Visit '}, {'text': 'our site', 'hyperlink': {'url': 'https://example.com'}}]}
+              ]},
+              {'type': 'rectangle', 'x': 36, 'y': 120, 'width': 50, 'height': 50, 'fill': 'Black', 'hyperlink': {'anchor': 'End'}},
+              {'type': 'text', 'x': 36, 'y': 200, 'width': 300, 'height': 60, 'paragraphs': [
+                {'runs': [{'text': 'The end', 'anchor': 'End'}]}
+              ]},
+            ]
+          }
+        ],
+        'bookmarks': [{'name': 'End', 'anchor': 'End'}],
+      });
+      addTearDown(doc.close);
+
+      final summary = doc.summary({'sections': ['hyperlinks']});
+
+      expect((summary['hyperlinks'] as List).map((link) => link['url'] ?? link['anchor']), ['https://example.com', 'End']);
+      expect((summary['bookmarks'] as List).single['anchor'], 'End');
+      expect((summary['anchors'] as List).single['name'], 'End');
+    });
+
     test('summary pages picks pages by index', () {
       final doc = pages(3);
       addTearDown(doc.close);

@@ -238,6 +238,28 @@ describe('creating and editing', () => {
     assert.deepEqual([draft.conditions, draft.hidden], [['Draft'], true]);
   });
 
+  test('hyperlinks: spec runs and items link to a URL, a page and an anchor; bookmarks; the summary hyperlinks section', () => {
+    using doc = idml.create({
+      pages: [
+        { items: [{ type: 'text', x: 36, y: 36, width: 300, height: 60, paragraphs: [{ runs: [
+          { text: 'Visit ' },
+          { text: 'our site', hyperlink: { url: 'https://example.com', visible: true, borderColor: 'Blue' } },
+          { text: ' or the ' },
+          { text: 'results', hyperlink: { anchor: 'Results', name: 'To results' } },
+        ] }] },
+        { type: 'rectangle', x: 36, y: 120, width: 50, height: 50, fill: 'Black', hyperlink: { page: 1 } }] },
+        { items: [{ type: 'text', x: 36, y: 36, width: 300, height: 60, paragraphs: [{ runs: [{ text: 'Results', anchor: 'Results' }] }] }] },
+      ],
+      bookmarks: [{ name: 'Start', page: 0, children: [{ name: 'Results', anchor: 'Results' }] }],
+    });
+    const summary = doc.summary({ sections: ['hyperlinks'] });
+    assert.deepEqual(summary.hyperlinks!.map((link) => [link.name, link.source, link.url ?? link.page ?? link.anchor]),
+      [['our site', 'text', 'https://example.com'], ['To results', 'text', 'Results'], ['Hyperlink', 'pageItem', '2']]);
+    assert.ok(summary.hyperlinks!.every((link) => typeof link.id === 'string'));
+    assert.deepEqual(summary.bookmarks!.map((bookmark) => [bookmark.title, bookmark.page, bookmark.children?.[0]?.anchor]), [['Start', '1', 'Results']]);
+    assert.deepEqual(summary.anchors!.map((anchor) => anchor.name), ['Results']);
+  });
+
   test('a bytes round trip keeps the package byte for byte', () => {
     const original = new Uint8Array(readFileSync(article));
     using doc = idml.open(original);

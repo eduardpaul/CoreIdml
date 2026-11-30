@@ -36,23 +36,51 @@ public static partial class IdmlJson
     }
 
     /// <summary>
-    /// The document's hyperlinks (with what they are on and where they go) and its bookmarks as a tree of titles. Left
-    /// out when the document has none.
+    /// The document's hyperlinks (with what they are on and where they go, and their ids), its bookmarks as a tree of
+    /// titles with their destinations, and its named text anchors. Left out when the document has none.
     /// </summary>
     private static void DescribeHyperlinks(IdmlDocument document, DocumentSummary summary, int maxTextLength)
     {
         var map = document.DesignMap;
         var hyperlinks = map.Elements("Hyperlink").ToList();
         var bookmarks = map.Elements("Bookmark").ToList();
-        if (hyperlinks.Count == 0 && bookmarks.Count == 0)
+        var textAnchors = document.Hyperlinks.Anchors;
+        if (hyperlinks.Count == 0 && bookmarks.Count == 0 && textAnchors.Count == 0)
         {
             return;
         }
+        var pageNames = document.Pages.ToDictionary(page => page.Id, page => page.Name, StringComparer.Ordinal);
+        // Anchors live in the stories; URL and page destinations and page item sources in designmap.xml.
+        var anchors = textAnchors.GroupBy(anchor => anchor.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
+        var urls = new Dictionary<string, string>(StringComparer.Ordinal);
+        var pages = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var sources = new Dictionary<string, (string Kind, string? Text, string? SourceId)>(StringComparer.Ordinal);
+        foreach (var element in map.Elements())
+        {
+            var self = element.Attribute("Self")?.Value;
+            switch (element.Name.LocalName)
+            {
+                case "HyperlinkURLDestination" when self is not null:
+                    urls[self] = element.Attribute("DestinationURL")?.Value ?? string.Empty;
+                    break;
+                case "HyperlinkPageDestination" when self is not null:
+                    pages[self] = pageNames.GetValueOrDefault(element.Attribute("DestinationPage")?.Value ?? string.Empty);
+                    break;
+                case "HyperlinkPageItemSource" when self is not null:
+                    sources[self] = ("pageItem", null, element.Attribute("SourcePageItem")?.Value);
+                    break;
+            }
+        }
+        if (textAnchors.Count > 0)
+        {
+            summary.Anchors = textAnchors.Select(anchor => new AnchorSummary { Name = anchor.Name, StoryId = anchor.Story.Id, Paragraph = anchor.IsParagraph ? true : null }).ToList();
+        }
         if (hyperlinks.Count > 0)
         {
-            // Sources and anchors live in the stories; URL, page and page item sources in designmap.xml.
-            var sources = new Dictionary<string, (string Kind, string? Text, string? SourceId)>(StringComparer.Ordinal);
-            var anchors = new Dictionary<string, string>(StringComparer.Ordinal);
+            // Text and cross-reference sources live in the stories.
+            var crossFormats = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var formats = map.Elements("CrossReferenceFormat").Where(format => format.Attribute("Self") is not null)
+                .ToDictionary(format => format.Attribute("Self")!.Value, format => format.Attribute("Name")?.Value ?? string.Empty, StringComparer.Ordinal);
             foreach (var story in document.Stories)
             {
                 foreach (var element in story.Element.Descendants())
@@ -65,35 +93,15 @@ public static partial class IdmlJson
                             break;
                         case "CrossReferenceSource" when self is not null:
                             sources[self] = ("crossReference", TextOps.GetText(element), story.Id);
-                            break;
-                        case "HyperlinkTextDestination" or "ParagraphDestination" when self is not null:
-                            anchors[self] = element.Attribute("Name")?.Value ?? self;
+                            crossFormats[self] = element.Attribute("AppliedFormat")?.Value;
                             break;
                     }
                 }
             }
-            var pageNames = document.Pages.ToDictionary(page => page.Id, page => page.Name, StringComparer.Ordinal);
-            var urls = new Dictionary<string, string>(StringComparer.Ordinal);
-            var pages = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (var element in map.Elements())
-            {
-                var self = element.Attribute("Self")?.Value;
-                switch (element.Name.LocalName)
-                {
-                    case "HyperlinkURLDestination" when self is not null:
-                        urls[self] = element.Attribute("DestinationURL")?.Value ?? string.Empty;
-                        break;
-                    case "HyperlinkPageDestination" when self is not null:
-                        pages[self] = pageNames.GetValueOrDefault(element.Attribute("DestinationPage")?.Value ?? string.Empty);
-                        break;
-                    case "HyperlinkPageItemSource" when self is not null:
-                        sources[self] = ("pageItem", null, element.Attribute("SourcePageItem")?.Value);
-                        break;
-                }
-            }
             summary.Hyperlinks = hyperlinks.Select(hyperlink =>
             {
-                var source = sources.GetValueOrDefault(hyperlink.Attribute("Source")?.Value ?? string.Empty);
+                var sourceId = hyperlink.Attribute("Source")?.Value ?? string.Empty;
+                var source = sources.GetValueOrDefault(sourceId);
                 var target = hyperlink.Element("Properties")?.Element("Destination")?.Value ?? string.Empty;
                 return new HyperlinkSummary
                 {
@@ -105,19 +113,29 @@ public static partial class IdmlJson
                     Page = pages.TryGetValue(target, out var page) ? page ?? string.Empty : null,
                     Anchor = anchors.GetValueOrDefault(target),
                     Hidden = hyperlink.Attribute("Hidden")?.Value == "true" ? true : null,
+                    Id = hyperlink.Attribute("Self")?.Value,
+                    Format = crossFormats.GetValueOrDefault(sourceId) is { } format ? formats.GetValueOrDefault(format) : null,
                 };
             }).ToList();
         }
         if (bookmarks.Count > 0)
         {
+            var items = document.AllPageItemsWithMasters.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            List<BookmarkSummary> Bookmarks(XElement parent) =>
+                parent.Elements("Bookmark").Select(bookmark =>
+                {
+                    var target = bookmark.Attribute("Destination")?.Value ?? string.Empty;
+                    return new BookmarkSummary
+                    {
+                        Title = bookmark.Attribute("Name")?.Value ?? string.Empty,
+                        Children = bookmark.Elements("Bookmark").Any() ? Bookmarks(bookmark) : null,
+                        Id = bookmark.Attribute("Self")?.Value,
+                        Page = pages.TryGetValue(target, out var page) ? page ?? string.Empty : null,
+                        Anchor = anchors.GetValueOrDefault(target),
+                        ItemId = items.Contains(target) ? target : null,
+                    };
+                }).ToList();
             summary.Bookmarks = Bookmarks(map);
         }
-
-        static List<BookmarkSummary> Bookmarks(XElement parent) =>
-            parent.Elements("Bookmark").Select(bookmark => new BookmarkSummary
-            {
-                Title = bookmark.Attribute("Name")?.Value ?? string.Empty,
-                Children = bookmark.Elements("Bookmark").Any() ? Bookmarks(bookmark) : null,
-            }).ToList();
     }
 }

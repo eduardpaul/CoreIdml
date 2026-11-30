@@ -146,7 +146,7 @@ final class IdmlDocument implements Finalizable {
   /// [options]: `maxTextLength` (characters of text per frame and story), `includeRuns` (every story's indexed
   /// content runs, for [setRunText]), `includeResources`, `pages` (0-based indices), `sections` (any of `pages`,
   /// `stories`, `links`, `offPage`, `resources`, `conditions`, `hyperlinks`, `masters`). Conditions (with their
-  /// visibility), hyperlinks and bookmarks are listed when the document has them.
+  /// visibility), hyperlinks, bookmarks and text anchors are listed when the document has them.
   Map<String, dynamic> summary([Map<String, Object?>? options]) => using((arena) =>
       _jsonCall((native, json) => native.documentSummary(_open(), _utf8(_json(options), arena), json))!);
 

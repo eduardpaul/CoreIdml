@@ -93,6 +93,8 @@ public static class IdmlValidator
 
         CheckMasters(document, result);
 
+        CheckHyperlinks(document, result);
+
         CheckReferences(document, parts, result);
 
         var known = parts
@@ -315,6 +317,67 @@ public static class IdmlValidator
                 {
                     seen.Add(self, path);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hyperlinks and bookmarks must point at things that exist (warnings: InDesign's own documents have none, and a
+    /// page item deleted after it was made a hyperlink source leaves its <c>HyperlinkPageItemSource</c> behind):
+    /// a hyperlink's source (<c>hyperlink-source-missing</c>), a page item source's item, and the destination of a
+    /// hyperlink or bookmark (<c>hyperlink-destination-missing</c>).
+    /// </summary>
+    private static void CheckHyperlinks(IdmlDocument document, ValidationResult result)
+    {
+        var map = document.DesignMap;
+        var hyperlinks = map.Elements("Hyperlink").ToList();
+        var bookmarks = map.Descendants("Bookmark").ToList();
+        if (hyperlinks.Count == 0 && bookmarks.Count == 0 && !map.Elements("HyperlinkPageItemSource").Any())
+        {
+            return;
+        }
+        var items = document.AllPageItemsWithMasters.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var sources = map.Elements("HyperlinkPageItemSource").Select(element => element.Attribute("Self")?.Value).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var destinations = map.Elements().Where(element => element.Name.LocalName.Contains("Destination", StringComparison.Ordinal))
+            .Select(element => element.Attribute("Self")?.Value).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var element in document.Stories.SelectMany(story => story.Element.Descendants()))
+        {
+            switch (element.Name.LocalName)
+            {
+                case "HyperlinkTextSource" or "CrossReferenceSource" when element.Attribute("Self")?.Value is { } self:
+                    sources.Add(self);
+                    break;
+                case "HyperlinkTextDestination" or "ParagraphDestination" when element.Attribute("Self")?.Value is { } self:
+                    destinations.Add(self);
+                    break;
+            }
+        }
+        foreach (var source in map.Elements("HyperlinkPageItemSource"))
+        {
+            if (source.Attribute("SourcePageItem")?.Value is { } item && !items.Contains(item))
+            {
+                result.Issues.Add(new(IssueSeverity.Warning, "hyperlink-source-missing",
+                    $"Hyperlink source '{source.Attribute("Name")?.Value}' links page item '{item}', which does not exist."));
+            }
+        }
+        foreach (var hyperlink in hyperlinks)
+        {
+            var name = hyperlink.Attribute("Name")?.Value;
+            if (hyperlink.Attribute("Source")?.Value is { } source && !sources.Contains(source))
+            {
+                result.Issues.Add(new(IssueSeverity.Warning, "hyperlink-source-missing", $"Hyperlink '{name}' has source '{source}', which does not exist."));
+            }
+            var target = hyperlink.Element(IdmlXml.Properties)?.Element("Destination")?.Value ?? hyperlink.Attribute("Destination")?.Value;
+            if (target is not null && !destinations.Contains(target))
+            {
+                result.Issues.Add(new(IssueSeverity.Warning, "hyperlink-destination-missing", $"Hyperlink '{name}' goes to '{target}', which does not exist."));
+            }
+        }
+        foreach (var bookmark in bookmarks)
+        {
+            if (bookmark.Attribute("Destination")?.Value is { } target && !destinations.Contains(target) && !items.Contains(target))
+            {
+                result.Issues.Add(new(IssueSeverity.Warning, "hyperlink-destination-missing", $"Bookmark '{bookmark.Attribute("Name")?.Value}' goes to '{target}', which does not exist."));
             }
         }
     }

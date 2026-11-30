@@ -4,7 +4,7 @@ namespace CoreIdml.Json;
 
 public static partial class IdmlJson
 {
-    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "masters", "pages", "conditions"];
+    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "masters", "pages", "conditions", "bookmarks"];
     private static readonly string[] ConditionFields = ["name", "visible", "indicator", "indicatorColor", "underlineStyle"];
     private static readonly string[] MasterFields = ["name", "basedOn", "margins", "items", "left", "right"];
     private static readonly string[] GradientFields = ["name", "type", "stops"];
@@ -40,8 +40,10 @@ public static partial class IdmlJson
     [
         "type", "name", "label", "tag", "layer", "x", "y", "width", "height", "fill", "fillTint", "stroke", "strokeWeight",
         "strokeTint", "strokeType", "strokeDash", "endCap", "opacity", "cornerRadius", "rotation", "objectStyle", "gradientAngle", "wrap",
-        "wrapOffset", "wrapSide", "wrapInverse",
+        "wrapOffset", "wrapSide", "wrapInverse", "hyperlink",
     ];
+    private static readonly string[] HyperlinkFields = ["url", "page", "anchor", "name", "visible", "borderColor"];
+    private static readonly string[] BookmarkFields = ["name", "page", "anchor", "children"];
     private static readonly string[] TextItemFields =
     [
         "text", "style", "paragraphs", "columns", "columnGutter", "inset", "verticalAlign", "continueFrom", "autoSize", "autoSizeFrom",
@@ -109,6 +111,7 @@ public static partial class IdmlJson
         ["pageNumber"] = "marker", ["pageNumberMarker"] = "marker", ["special"] = "marker", ["leftItems"] = "left", ["rightItems"] = "right",
         ["leftPage"] = "left", ["rightPage"] = "right", ["verso"] = "left", ["recto"] = "right",
         ["appliedConditions"] = "conditions", ["condition"] = "conditions",
+        ["link"] = "hyperlink", ["destination"] = "anchor", ["target"] = "anchor",
     };
 
     /// <summary>
@@ -178,6 +181,13 @@ public static partial class IdmlJson
             CheckSpacing(pageSpec, pagePath, warnings);
             ForEach(pageSpec, "items", warnings, (item, itemPath) => CheckItem(item, itemPath, warnings), pagePath);
         });
+        void CheckBookmarks(JsonElement owner, string field, string? ownerPath) =>
+            ForEach(owner, field, warnings, (bookmark, bookmarkPath) =>
+            {
+                CheckFields(bookmark, bookmarkPath, BookmarkFields, warnings);
+                CheckBookmarks(bookmark, "children", bookmarkPath);
+            }, ownerPath);
+        CheckBookmarks(root, "bookmarks", null);
         return warnings;
     }
 
@@ -196,6 +206,7 @@ public static partial class IdmlJson
         CheckFields(item, path, [.. CommonItemFields, .. own], warnings, [.. others.Except(own)], $"a {type} item");
         CheckSpacing(item, path, warnings, "inset");
         CheckSpacing(item, path, warnings, "wrapOffset");
+        CheckHyperlink(item, path, warnings);
         if (type == "text" && Property(item, "continueFrom") is not null && (Property(item, "text") ?? Property(item, "paragraphs")) is not null)
         {
             warnings.Add($"{path}: a frame with continueFrom shows the text of the frame it continues; its own text and paragraphs are ignored.");
@@ -209,13 +220,23 @@ public static partial class IdmlJson
             CheckSpacing(paragraph, paragraphPath, warnings, "shadingOffset");
             ForEach(paragraph, "runs", warnings, (run, runPath) =>
             {
-                CheckFields(run, runPath, ["text", "style", "marker", "conditions", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)");
+                CheckFields(run, runPath, ["text", "style", "marker", "conditions", "hyperlink", "anchor", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)");
+                CheckHyperlink(run, runPath, warnings);
                 if (Property(run, "marker") is not null && Property(run, "text") is { ValueKind: JsonValueKind.String } text && text.GetString()!.Length > 0)
                 {
                     warnings.Add($"{runPath}: a run with marker prints the marker; its text is ignored (put the text in a run of its own).");
                 }
             }, paragraphPath);
         }, path);
+    }
+
+    /// <summary>The fields of an item's or run's <c>hyperlink</c>.</summary>
+    private static void CheckHyperlink(JsonElement owner, string path, List<string> warnings)
+    {
+        if (Property(owner, "hyperlink") is { } link && ExpectObject(link, $"{path}.hyperlink", warnings))
+        {
+            CheckFields(link, $"{path}.hyperlink", HyperlinkFields, warnings);
+        }
     }
 
     private static readonly string[] TabFields = ["position", "align", "leader", "alignOn"];

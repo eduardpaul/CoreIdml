@@ -233,6 +233,7 @@ public static partial class IdmlJson
 
         var masterPlans = RenderMasters(document, spec, reuseExistingPages, unit);
 
+        var links = new SpecLinks();
         var nextExisting = 0;
         foreach (var pageSpec in spec.Pages ?? [])
         {
@@ -260,13 +261,14 @@ public static partial class IdmlJson
             }
             foreach (var item in pageSpec.Items ?? [])
             {
-                RenderItem(document, page, item, unit, name => document.FindPageItem(name) as TextFrame);
+                RenderItem(document, page, item, unit, name => document.FindPageItem(name) as TextFrame, links);
             }
         }
+        RenderLinks(document, spec, links);
     }
 
     /// <summary>Draws one spec item on <paramref name="page"/>; <paramref name="findFrame"/> finds the frame a continueFrom names.</summary>
-    private static void RenderItem(IdmlDocument document, Page page, ItemSpec item, string? unit, Func<string, TextFrame?> findFrame)
+    private static void RenderItem(IdmlDocument document, Page page, ItemSpec item, string? unit, Func<string, TextFrame?> findFrame, SpecLinks? links = null)
     {
         double U(double value) => Units.FromUnit(value, unit);
         var bounds = new Rect(U(item.X), U(item.Y), U(item.Width), U(item.Height));
@@ -332,7 +334,7 @@ public static partial class IdmlJson
                 }
                 else
                 {
-                    RenderText(document, frame.Story, item);
+                    RenderText(document, frame.Story, item, links);
                 }
                 created = frame;
                 break;
@@ -420,6 +422,10 @@ public static partial class IdmlJson
             document.Tags.TagPageItem(created, tag);
         }
         ApplyItemOptions(created, ItemOptions(item, type), unit);
+        if (item.Hyperlink is { } hyperlink)
+        {
+            links?.ItemLinks.Add((created, hyperlink));
+        }
     }
 
     /// <summary>The options of a spec item that apply to its type: text wrap for every item, text frame options for text.</summary>
@@ -427,7 +433,7 @@ public static partial class IdmlJson
         ? item
         : new ItemSpec { Wrap = item.Wrap, WrapOffset = item.WrapOffset, WrapSide = item.WrapSide, WrapInverse = item.WrapInverse };
 
-    private static void RenderText(IdmlDocument document, Story story, ItemSpec item)
+    private static void RenderText(IdmlDocument document, Story story, ItemSpec item, SpecLinks? links = null)
     {
         if (item.Text is { } text)
         {
@@ -457,6 +463,7 @@ public static partial class IdmlJson
                 else
                 {
                     paragraph.AddText(run.Text, characterStyle, ToCharacterFormatOrNull(document, run));
+                    links?.AddRun(story, paragraph, run);
                 }
                 if (run.Conditions is { Count: > 0 } runConditions && TextEnds(paragraph.Element.Elements("CharacterStyleRange").Last()) is { } runText)
                 {
@@ -484,7 +491,8 @@ public static partial class IdmlJson
     /// <summary>The first and last Content or Br in <paramref name="element"/>, or null when it holds no text.</summary>
     private static (XElement First, XElement Last)? TextEnds(XElement element)
     {
-        var text = element.Descendants().Where(child => child.Name.LocalName is "Content" or "Br").ToList();
+        // A run's text anchor (its spec anchor) goes with its text, so a hidden run hides its anchor too.
+        var text = element.Descendants().Where(child => child.Name.LocalName is "Content" or "Br" or "HyperlinkTextDestination" or "ParagraphDestination").ToList();
         return text.Count == 0 ? null : (text[0], text[^1]);
     }
 

@@ -149,6 +149,16 @@ internal static class Cli
                 new("--indicator", "indicator", Help: "highlight or underline"), new("--color", "indicatorColor"), new("--underline", "underlineStyle", Help: "solid, wavy or dashed"),
                 new("--delete-text", "deleteText", CliType.Flag), new("--keep-text", "deleteText", CliType.Off),
                 new("--visible-conditions", "visibleConditions", CliType.StringList), .. EditOptions]),
+        new("hyperlinks", "idml_hyperlinks", "add, edit, remove or update hyperlinks, cross-references, text anchors and bookmarks", [File, new("action", "add|edit|remove|update")],
+            [new("--kind", "kind", Help: "hyperlink (default), crossReference, anchor, bookmark"), new("--id", "id"), new("--name", "name"),
+                new("--story", "storyId"), new("--run", "runIndex", CliType.Int), new("--last-run", "lastRunIndex", CliType.Int), new("--paragraph", "paragraphIndex", CliType.Int),
+                new("--find", "find"), new("--occurrence", "occurrence", CliType.Int), new("--item", "itemId"),
+                new("--url", "url"), new("--page", "page", CliType.Int), new("--view", "view"), new("--anchor", "anchor"), new("--destination-name", "destinationName"),
+                new("--format", "format"), new("--insert", "insert", Help: "before or after"), new("--paragraph-anchor", "paragraph", CliType.Flag),
+                new("--parent", "parent"), new("--index", "index", CliType.Int),
+                new("--visible", "visible", CliType.Flag), new("--invisible", "visible", CliType.Off), new("--highlight", "highlight"), new("--width", "width"),
+                new("--dashed", "dashed", CliType.Flag), new("--border-color", "borderColor"), new("--character-style", "characterStyle"),
+                new("--fonts", "fonts", CliType.Path, Repeatable: true), .. EditOptions]),
     ];
 
     /// <summary>Runs the command line; returns the exit code.</summary>
