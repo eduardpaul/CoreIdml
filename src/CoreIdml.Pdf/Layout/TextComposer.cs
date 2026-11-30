@@ -385,6 +385,17 @@ internal sealed partial class TextComposer
                 }
             }
         }
+        // No Break: no line break between two characters that both have it, whether at a space, a hyphen or a
+        // hyphenation point; the line may still break where the text with No Break starts or ends (07-char-language-nobreak
+        // p2: "Mr. Bennet", "Netherfield Park" and "four or five thousand"). Text with No Break that is wider than the
+        // line breaks where it runs out of room, as a word wider than the column does (not measured).
+        for (var i = 0; i + 1 < result.Count; i++)
+        {
+            if (result[i].Style.NoBreak && result[i + 1].Style.NoBreak)
+            {
+                result[i].BreakAfter = false;
+            }
+        }
         // Pair kerning between neighbours in the same font and size. A hyphenation point between two letters does not
         // separate them (only an actual break there would).
         for (var i = 1; i < result.Count; i++)
@@ -1424,11 +1435,45 @@ internal sealed partial class TextComposer
             runFirst = null;
         }
 
+        // Hyperlink text on this line (a link annotation's area) and text anchors (a destination's position).
+        string? link = null;
+        double linkStart = 0, linkTop = 0, linkBottom = 0;
+        InlineItem? previousItem = null;
+        void EndLink(double end)
+        {
+            if (link is not null && end > linkStart)
+            {
+                flow.Add(new LinkAreaOp(link, Rect.FromEdges(linkStart, linkTop, end, linkBottom)));
+            }
+            link = null;
+        }
+
         EmitAboveLine(visible, flow, format, baseline, metrics);
         var markerLength = 0;
         for (var index = 0; index < visible.Count; index++)
         {
             var glyph = visible[index];
+            if (glyph.Item?.LinkSource != link)
+            {
+                EndLink(x);
+                if (glyph.Item?.LinkSource is { } source)
+                {
+                    (link, linkStart, linkTop, linkBottom) = (source, x, double.MaxValue, double.MinValue);
+                }
+            }
+            if (link is not null)
+            {
+                // The area spans the font's bounding box (11-long-links-bookmarks: 12.847 pt at 10 pt Liberation Serif,
+                // 14.131 pt at 11 pt in 11-long-toc-index, from 0.3032 em below the baseline).
+                var glyphBaseline = baseline - glyph.Rise;
+                linkTop = Math.Min(linkTop, glyphBaseline - (glyph.Font.BoxTop * glyph.Size));
+                linkBottom = Math.Max(linkBottom, glyphBaseline + (glyph.Font.BoxBottom * glyph.Size));
+            }
+            if (glyph.Item is { Anchors.Count: > 0 } withAnchors && !ReferenceEquals(withAnchors, previousItem))
+            {
+                flow.Add(new AnchorOp(withAnchors.Anchors, new Point(x, baseline - metrics.Leading)));
+            }
+            previousItem = glyph.Item;
             if (glyph.Marker && markerLength == lineText.Length)
             {
                 markerLength += glyph.Kind == GlyphKind.Tab ? 1 : glyph.Text.Length;
@@ -1498,6 +1543,7 @@ internal sealed partial class TextComposer
             x += advance;
         }
         FlushRun();
+        EndLink(x);
         flow.Layout.Lines.Add(new LineInfo(flow.FrameIndex, flow.ColumnIndex, baseline, column.X + indent, width, lineText.ToString())
         {
             MarkerLength = markerLength,

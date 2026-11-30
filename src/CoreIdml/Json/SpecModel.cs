@@ -199,6 +199,9 @@ public class TextFormatSpec
     /// <summary>Skew (false italic) in degrees, -85 to 85; positive leans right.</summary>
     public double? Skew { get; set; }
 
+    /// <summary>No Break: the line never breaks inside the text (a name, a number with its unit).</summary>
+    public bool? NoBreak { get; set; }
+
     /// <summary>Underline weight in points (with underline: true).</summary>
     public double? UnderlineWeight { get; set; }
 

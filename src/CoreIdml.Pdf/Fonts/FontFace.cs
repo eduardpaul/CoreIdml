@@ -42,6 +42,15 @@ internal sealed class FontFace
     /// <summary>Descent in em (positive below the baseline).</summary>
     public double Descent => OpenType is { } font ? -font.TypoDescender / (double)font.UnitsPerEm : -Standard!.Descent / 1000.0;
 
+    /// <summary>
+    /// Top of the font's bounding box (head <c>yMax</c>) in em, above the baseline. InDesign's link annotations over text
+    /// span the font's bounding box (11-long-links-bookmarks).
+    /// </summary>
+    public double BoxTop => OpenType is { } font ? font.BBox.YMax / (double)font.UnitsPerEm : Ascent;
+
+    /// <summary>Bottom of the font's bounding box (head <c>yMin</c>) in em, positive below the baseline.</summary>
+    public double BoxBottom => OpenType is { } font ? -font.BBox.YMin / (double)font.UnitsPerEm : Descent;
+
     public double CapHeight => OpenType is { } font ? font.CapHeight / (double)font.UnitsPerEm : Standard!.CapHeight / 1000.0;
 
     public double XHeight => OpenType is { } font ? font.XHeight / (double)font.UnitsPerEm : Standard!.CapHeight * 0.72 / 1000.0;

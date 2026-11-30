@@ -13,12 +13,12 @@ internal static class DocumentTools
         {
             Name = "idml_summarize",
             Title = "Summarize document",
-            Description = "Summary of an .idml: pages with frames (position in pt, name, tag, text, likely overset), stories (word and run counts; runs with includeRuns), image links with ids, styles, swatches, layers, tags, fonts.",
+            Description = "Summary of an .idml: pages with frames (position in pt, name, tag, text, likely overset), stories (word and run counts; runs with includeRuns), image links with ids, styles, swatches, layers, tags, fonts; when the document has them, conditional text conditions (visible or hidden now) and condition sets, hyperlinks and cross-references (source: text, crossReference or pageItem; destination: url, page name or anchor) and bookmarks (a tree of titles).",
             InputSchema = Schema.Read(
                 """ "includeRuns":{"type":"boolean","description":"Indexed content runs (for idml_set_text)"},""" +
                 """ "maxTextLength":{"type":"integer","description":"Characters per frame/story; 0 none, -1 all; default 200"},""" +
                 """ "pages":{"type":"array","items":{"type":"integer","minimum":0},"description":"Only these pages, with their stories and links (no pasteboard items)"},""" +
-                """ "sections":{"type":"array","items":{"type":"string","enum":["pages","offPage","stories","links","resources"]},"description":"Default all"}"""),
+                """ "sections":{"type":"array","items":{"type":"string","enum":["pages","offPage","stories","links","resources","conditions","hyperlinks"]},"description":"Default all. links: placed images; hyperlinks: hyperlinks, cross-references and bookmarks"}"""),
             Access = ToolAccess.Read,
             Idempotent = true,
             Run = args => new(WithDocument(args, document => IdmlJson.SummarizeToJson(document, new SummaryOptions
@@ -33,7 +33,7 @@ internal static class DocumentTools
         {
             Name = "idml_get_story",
             Title = "Get story",
-            Description = "One story in full: text and every content run (index, text, paragraph and character style, scope: body, table cell, footnote, note; change: inserted, deleted or moved for Track Changes text, where deleted text is not shown and not in the story text). includeParagraphs adds body paragraphs (index, text, style, first and last run, list: bullet or numbered when InDesign draws a marker that is not in the text) for idml_apply_style.",
+            Description = "One story in full: text and every content run (index, text, paragraph and character style, scope: body, table cell, footnote, note; change: inserted, deleted or moved for Track Changes text, where deleted text is not shown and not in the story text; conditions: the conditional text conditions applied, with hidden: true when they are all hidden, so InDesign does not show the run and it is not in the story text). includeParagraphs adds body paragraphs (index, text, style, first and last run, list: bullet or numbered when InDesign draws a marker that is not in the text) for idml_apply_style.",
             InputSchema = Schema.Read(
                 """ "storyId":{"type":"string","description":"e.g. u123"},"includeParagraphs":{"type":"boolean"}""", "storyId"),
             Access = ToolAccess.Read,

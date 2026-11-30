@@ -517,6 +517,7 @@ public static partial class IdmlJson
         StrokeWeight = spec.StrokeWeight,
         StrokeTint = spec.StrokeTint,
         Skew = spec.Skew,
+        NoBreak = spec.NoBreak,
         UnderlineWeight = spec.UnderlineWeight,
         UnderlineOffset = spec.UnderlineOffset,
         UnderlineColor = spec.UnderlineColor is { } underlineColor ? RequireSwatch(document, underlineColor) : null,
@@ -667,6 +668,7 @@ public static partial class IdmlJson
         StrokeWeight = spec.StrokeWeight,
         StrokeTint = spec.StrokeTint,
         Skew = spec.Skew,
+        NoBreak = spec.NoBreak,
         UnderlineWeight = spec.UnderlineWeight,
         UnderlineOffset = spec.UnderlineOffset,
         UnderlineColor = spec.UnderlineColor is { } underlineColor ? RequireSwatch(document, underlineColor) : null,
@@ -696,7 +698,7 @@ public static partial class IdmlJson
         || spec.StartParagraph is not null || spec.DropCapLines is not null || spec.DropCapCharacters is not null || spec.DropCapStyle is not null
         || spec.NestedStyles is not null || spec.GrepStyles is not null || spec.AlignToBaselineGrid is not null || spec.GridFirstLineOnly is not null
         || spec.SpanColumns is not null || spec.SplitColumns is not null || spec.SplitGutter is not null || spec.Stroke is not null
-        || spec.StrokeWeight is not null || spec.StrokeTint is not null || spec.Skew is not null || spec.UnderlineWeight is not null
+        || spec.StrokeWeight is not null || spec.StrokeTint is not null || spec.Skew is not null || spec.NoBreak is not null || spec.UnderlineWeight is not null
         || spec.UnderlineOffset is not null || spec.UnderlineColor is not null || spec.UnderlineTint is not null || spec.UnderlineType is not null
         || spec.StrikeThroughWeight is not null || spec.StrikeThroughOffset is not null || spec.StrikeThroughColor is not null
         || spec.StrikeThroughTint is not null || spec.StrikeThroughType is not null || HasParagraphDecoration(spec);

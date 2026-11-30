@@ -19,7 +19,7 @@ public static partial class IdmlJson
     private static readonly string[] CharacterFormatFields =
     [
         "font", "fontStyle", "size", "color", "tint", "underline", "strikeThrough", "tracking", "caps", "position", "stroke", "strokeWeight",
-        "strokeTint", "skew", "underlineWeight", "underlineOffset", "underlineColor", "underlineTint", "underlineType", "strikeThroughWeight",
+        "strokeTint", "skew", "noBreak", "underlineWeight", "underlineOffset", "underlineColor", "underlineTint", "underlineType", "strikeThroughWeight",
         "strikeThroughOffset", "strikeThroughColor", "strikeThroughTint", "strikeThroughType",
     ];
     private static readonly string[] ParagraphOnlyFields =

@@ -352,6 +352,12 @@ public class CharacterFormat
     /// <summary>Skew (false italic) in degrees, positive leaning right.</summary>
     public double? Skew { get; init; }
 
+    /// <summary>
+    /// No Break (Character panel menu, <c>NoBreak="true"</c>): the line never breaks inside the text, so a name or a
+    /// number with its unit stays on one line.
+    /// </summary>
+    public bool? NoBreak { get; init; }
+
     /// <summary>Underline weight in points (InDesign's automatic weight when unset).</summary>
     public double? UnderlineWeight { get; init; }
 
@@ -405,6 +411,7 @@ public class CharacterFormat
         Set(element, "StrokeWeight", StrokeWeight);
         Set(element, "StrokeTint", StrokeTint);
         Set(element, "Skew", Skew);
+        Set(element, "NoBreak", NoBreak);
         Set(element, "UnderlineWeight", UnderlineWeight);
         Set(element, "UnderlineOffset", UnderlineOffset);
         Set(element, "UnderlineTint", UnderlineTint);

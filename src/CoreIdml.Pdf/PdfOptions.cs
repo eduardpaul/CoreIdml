@@ -85,6 +85,15 @@ public sealed class PdfExportOptions
     /// </summary>
     public bool IncludeBleed { get; set; }
 
+    /// <summary>
+    /// Write the document's hyperlinks and cross-references as link annotations (InDesign's Include Hyperlinks), going
+    /// to URLs, pages and text anchors. On by default, as in InDesign's presets for print and interactive PDFs.
+    /// </summary>
+    public bool IncludeHyperlinks { get; set; } = true;
+
+    /// <summary>Write the document's bookmarks as the PDF outline (InDesign's Include Bookmarks). On by default.</summary>
+    public bool IncludeBookmarks { get; set; } = true;
+
     /// <summary>Compress page content streams (turn off to inspect the PDF by hand).</summary>
     public bool CompressContent { get; set; } = true;
 

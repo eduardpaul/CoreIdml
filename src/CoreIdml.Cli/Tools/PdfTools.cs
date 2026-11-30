@@ -38,6 +38,8 @@ internal static partial class PdfTools
                 """ "maxImageDpi":{"type":"number","exclusiveMinimum":0,"description":"Downsample images above this placed resolution; default off"},""" +
                 """ "jpegQuality":{"type":"integer","minimum":1,"maximum":100,"description":"For maxImageDpi; default 85"},""" +
                 """ "includeBleed":{"type":"boolean","description":"Pages with the document's bleed around the trim size (TrimBox, BleedBox); default false: trim size"},""" +
+                """ "includeHyperlinks":{"type":"boolean","description":"Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors); default true"},""" +
+                """ "includeBookmarks":{"type":"boolean","description":"The document's bookmarks as the PDF outline; default true"},""" +
                 """ "options":{"type":"object","description":"More options as in the C API's idml_export_pdf (1-based pages)"}"""),
             OutputSchema = ReportSchema,
             Access = ToolAccess.Write,
@@ -335,6 +337,14 @@ internal static partial class PdfTools
         if (args.OptionalBool("includeBleed") is { } bleed)
         {
             options.IncludeBleed = bleed;
+        }
+        if (args.OptionalBool("includeHyperlinks") is { } hyperlinks)
+        {
+            options.IncludeHyperlinks = hyperlinks;
+        }
+        if (args.OptionalBool("includeBookmarks") is { } bookmarks)
+        {
+            options.IncludeBookmarks = bookmarks;
         }
         return options;
     }

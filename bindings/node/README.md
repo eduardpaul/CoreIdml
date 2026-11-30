@@ -160,7 +160,8 @@ document opened from bytes, give `documentPath`. Images not found are listed in 
 `jpegQuality`).
 
 The other options: `pages` (1-based), `includeMasterItems` (default `true`), `includeBleed` (pages with the
-document's bleed around the trim size; default `false`), `title`. `PdfExportOptions` in the type
+document's bleed around the trim size; default `false`), `includeHyperlinks` and `includeBookmarks` (link
+annotations for hyperlinks and cross-references, and the bookmarks as the PDF outline; both default `true`), `title`. `PdfExportOptions` in the type
 declarations lists them all.
 
 ### Progress and cancellation

@@ -224,10 +224,10 @@ public static class StoryStyling
         element.Ancestors("ParagraphStyleRange").FirstOrDefault() ?? throw new IdmlException("Text outside a paragraph range.");
 
     /// <summary>
-    /// The element is body text: not in a table, footnote or note, and not deleted tracked text (a deleted paragraph
-    /// break does not end a paragraph, as in InDesign's layout).
+    /// The element is body text: not in a table, footnote or note, and not deleted tracked text or hidden conditional
+    /// text (a deleted or hidden paragraph break does not end a paragraph, as in InDesign's layout).
     /// </summary>
     private static bool IsBody(XElement element, XElement story) =>
         !element.Ancestors().TakeWhile(ancestor => ancestor != story)
-            .Any(ancestor => NestedScopes.Contains(ancestor.Name.LocalName) || TrackedChanges.IsDeletion(ancestor));
+            .Any(ancestor => NestedScopes.Contains(ancestor.Name.LocalName) || TextVisibility.IsHiddenScope(ancestor));
 }

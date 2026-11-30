@@ -141,7 +141,9 @@ doc.setRunText('u188', 0, 'A new headline');
 
 Summary options: `maxTextLength` (characters of text per frame and story), `includeRuns`, `includeResources`
 (styles, swatches, layers, tags, fonts), `pages` (0-based indices), `sections` (any of `pages`, `offPage`, `stories`,
-`links`, `resources`).
+`links`, `resources`, `conditions`, `hyperlinks`). A document with conditional text lists its `conditions` (each
+`visible` or not) and `conditionSets`; one with hyperlinks lists them (`source`: text, crossReference or pageItem; `url`,
+`page` or `anchor`) and its `bookmarks` as a tree of titles.
 
 ### XML
 
@@ -180,6 +182,8 @@ report['missingFonts'];
 | `documentPath` | Where the .idml is, so that relative links and its `Links` folder resolve. |
 | `maxImageDpi`, `jpegQuality` | Downsampling and compression of images. |
 | `includeBleed` | Pages with the document's bleed around the trim size (TrimBox inside the MediaBox); default false. |
+| `includeHyperlinks` | Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors); default true. |
+| `includeBookmarks` | The document's bookmarks as the PDF outline; default true. |
 
 The report lists `pageCount`, `missingFonts` (each with the font that replaced it), `missingImages`,
 `oversetStories` and `warnings`. Without any font for a family, a standard PDF font is used and reported.

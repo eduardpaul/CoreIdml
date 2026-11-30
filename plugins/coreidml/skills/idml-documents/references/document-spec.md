@@ -90,8 +90,8 @@ item keeps its own values elsewhere, and fields given on the item override the s
 
 `{ "name": "Body", "basedOn": "Base", ...format }`. Paragraph styles take every format field below; character
 styles (and runs) only the character fields: `font`, `fontStyle`, `size`, `color`, `tint`, `underline`,
-`strikeThrough`, `tracking`, `caps`, `position`, `stroke`, `strokeWeight`, `strokeTint`, `skew` and the underline
-and strikethrough options. An existing style name is updated.
+`strikeThrough`, `tracking`, `caps`, `position`, `stroke`, `strokeWeight`, `strokeTint`, `skew`, `noBreak` and the
+underline and strikethrough options. An existing style name is updated.
 
 Format fields:
 
@@ -109,6 +109,7 @@ Format fields:
 | `position` | `normal`, `superscript` or `subscript`: smaller and raised or lowered, at the document's Advanced Type settings (InDesign's 58.3 % of the size, 33.3 % up or down). For formulas: `NO` + `2` subscript + `−` superscript. |
 | `stroke`, `strokeWeight`, `strokeTint` | An outline around the letters (swatch, points, percent). With `"color": "None"` the letters are hollow; under a fill the outline sits outside the letters. `"stroke": "None"` removes it. |
 | `skew` | False italic in degrees (-85 to 85), positive leaning right. Prefer a real italic `fontStyle`. |
+| `noBreak` | `true`: the line never breaks inside the text (InDesign's No Break), for a name, a date or a number with its unit. On a run (`{"text": "Mr. Bennet", "noBreak": true}`) or a character style; on a long stretch it forces an early line break. |
 | `underlineWeight`, `underlineOffset`, `underlineColor`, `underlineTint`, `underlineType` | With `underline: true`: the line's weight (points), its distance below the baseline (points), swatch, tint, and `solid`, `dashed`, `dotted`, `wavy` or `thickThin`. Unset: InDesign's automatic weight and offset in the text colour. A thick, tinted underline raised behind the letters (a negative offset) works as a highlighter: underlines are painted under the text. |
 | `strikeThroughWeight`, `strikeThroughOffset`, `strikeThroughColor`, `strikeThroughTint`, `strikeThroughType` | The same for `strikeThrough: true`; the offset is above the baseline. |
 | `list` | `bullet`, `numbered` or `none`. Paragraphs and paragraph styles only; see [Lists](#lists). |

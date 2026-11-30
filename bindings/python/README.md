@@ -141,7 +141,8 @@ with Document.open("certificate.idml") as doc:
 ```
 
 Summary options: `maxTextLength` (200), `includeRuns` (`False`), `includeResources` (`True`), `pages` (0-based
-indices) and `sections` (any of `"pages"`, `"stories"`, `"links"`, `"offPage"`, `"resources"`). A run holding special
+indices) and `sections` (any of `"pages"`, `"stories"`, `"links"`, `"offPage"`, `"resources"`, `"conditions"`,
+`"hyperlinks"`; conditions, hyperlinks and bookmarks are listed when the document has them). A run holding special
 characters, such as a page number, is only overwritten with `force=True`.
 
 ### Links
@@ -204,6 +205,8 @@ stories), `missingImages`, `oversetStories` and `warnings`.
   links and adds that folder and its `Links` subfolder to the search.
   `maxImageDpi` and `jpegQuality` keep the PDF small.
 - **Pages.** `pages` lists 1-based page numbers.
+- **Links and bookmarks.** Hyperlinks and cross-references become link annotations, bookmarks the PDF outline, as
+  InDesign exports them; `"includeHyperlinks": False` and `"includeBookmarks": False` leave them out.
 
 The other way, `Document.import_pdf` rebuilds an editable document from a PDF path or bytes: text frames with
 inferred paragraph and character styles, image frames and shapes. Images are written to `imageDirectory`.

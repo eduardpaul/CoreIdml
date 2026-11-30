@@ -46,6 +46,8 @@ internal sealed class StoryReader
         // The element each item came from, and zero-width special characters between items, for nested and GREP styles.
         var sources = new List<XElement>();
         var hidden = new List<(int Before, char Code)>();
+        // Text anchors (HyperlinkTextDestination, ParagraphDestination) and the index of the item they come before.
+        var anchors = new List<(int Index, string Id)>();
         XElement? currentRange = null;
         // Where the paragraph's text starts: its list marker takes this character's formatting.
         XElement? firstText = null;
@@ -57,6 +59,7 @@ internal sealed class StoryReader
             var range = currentRange ?? markSource?.AncestorsAndSelf("ParagraphStyleRange").FirstOrDefault();
             NestedStyleText? lineStyles = null;
             var markStyle = markSource is not null ? StyleOf(markSource) : lastStyle ?? (range is not null ? StyleOf(range) : DefaultStyle());
+            MarkLinks(items, sources, anchors);
             if (range is not null && nestedStyles.Apply(range, items, sources, hidden) is { } styled)
             {
                 items = [.. styled.Items(0, styled.LineStyle(0))];
@@ -120,8 +123,15 @@ internal sealed class StoryReader
                         break;
                     case "Cell" or "Row" or "Column":
                         break;
-                    case "Change" when TrackedChanges.IsDeletion(child):
-                        // Deleted tracked text is not drawn: InDesign lays out the document's current text.
+                    case var _ when TextVisibility.IsHiddenScope(child):
+                        // Deleted tracked text and text hidden by its conditions are not drawn: InDesign lays out the
+                        // document's current text (11-long-tracked-changes, 11-long-conditional-text).
+                        break;
+                    case "HyperlinkTextDestination" or "ParagraphDestination":
+                        if (child.Attribute("Self")?.Value is { } anchor)
+                        {
+                            anchors.Add((items.Count, anchor));
+                        }
                         break;
                     case "Rectangle" or "Oval" or "Polygon" or "GraphicLine" or "TextFrame" or "Group":
                         if (InlineObject(child) is { } inline)
@@ -153,6 +163,41 @@ internal sealed class StoryReader
             EndParagraph(null);
         }
         return paragraphs;
+    }
+
+    /// <summary>
+    /// Tags the paragraph's items with the hyperlink source they are in (from the element each came from) and with the
+    /// text anchors that come before them. Anchors after the paragraph's last item go on to the next paragraph.
+    /// </summary>
+    private static void MarkLinks(List<InlineItem> items, List<XElement> sources, List<(int Index, string Id)> anchors)
+    {
+        for (var i = 0; i < Math.Min(items.Count, sources.Count); i++)
+        {
+            var source = sources[i].AncestorsAndSelf()
+                .FirstOrDefault(element => element.Name.LocalName is "HyperlinkTextSource" or "CrossReferenceSource")?.Attribute("Self")?.Value;
+            if (source is not null && items[i].LinkSource != source)
+            {
+                items[i] = items[i] with { LinkSource = source };
+            }
+        }
+        if (anchors.Count == 0)
+        {
+            return;
+        }
+        var carried = new List<(int Index, string Id)>();
+        foreach (var (index, id) in anchors)
+        {
+            if (index < items.Count)
+            {
+                items[index] = items[index] with { Anchors = [.. items[index].Anchors ?? [], id] };
+            }
+            else
+            {
+                carried.Add((0, id));
+            }
+        }
+        anchors.Clear();
+        anchors.AddRange(carried);
     }
 
     // ---- lists continued across stories ----------------------------------------------------------------
@@ -257,7 +302,7 @@ internal sealed class StoryReader
                         break;
                     case "Cell" or "Row" or "Column":
                         break;
-                    case "Change" when TrackedChanges.IsDeletion(child):
+                    case var _ when TextVisibility.IsHiddenScope(child):
                         break;
                     case "Rectangle" or "Oval" or "Polygon" or "GraphicLine" or "TextFrame" or "Group":
                         if (InlineObject(child) is not null)
@@ -333,7 +378,7 @@ internal sealed class StoryReader
                 }
             }
             var listed = endnoteOrdinals.Count;
-            foreach (var endnote in document.Stories.SelectMany(story => story.Element.Descendants("Endnote")))
+            foreach (var endnote in document.Stories.SelectMany(story => story.Element.Descendants("Endnote")).Where(endnote => !TextVisibility.IsHidden(endnote)))
             {
                 if (endnote.Attribute("Self")?.Value is { } self && !endnoteOrdinals.ContainsKey(self))
                 {
@@ -361,7 +406,7 @@ internal sealed class StoryReader
                 footnotesBefore[id] = count;
                 if (stories.TryGetValue(id, out var element))
                 {
-                    count += element.Descendants("Footnote").Count(footnote => !TrackedChanges.IsDeleted(footnote));
+                    count += element.Descendants("Footnote").Count(footnote => !TextVisibility.IsHidden(footnote));
                 }
             }
         }
@@ -665,6 +710,7 @@ internal sealed class StoryReader
             Leading = leading is > 0 ? leading : null,
             AutoLeading = Values.Number(Get("AutoLeading"), 120) / 100,
             Language = Get("AppliedLanguage"),
+            NoBreak = Get("NoBreak") == "true",
         };
     }
 

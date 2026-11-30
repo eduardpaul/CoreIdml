@@ -57,6 +57,19 @@ public sealed class ContentRun : IdmlNode
     public string? TrackedChange => TrackedChanges.KindOf(Element);
 
     /// <summary>
+    /// Names of the conditions applied to the run (<c>AppliedConditions</c>, e.g. "Print", "Online"); empty when the
+    /// run is not conditional. The run is shown when any of them is visible.
+    /// </summary>
+    public IReadOnlyList<string> Conditions => ConditionalText.ConditionsOf(Element);
+
+    /// <summary>
+    /// The run is not part of the text InDesign shows: deleted tracked text, or text hidden by its conditions (stored in
+    /// a <c>HiddenText</c> element). Hidden runs keep their index but are left out of <see cref="Story.Text"/>, word
+    /// counts, previews and fit checks.
+    /// </summary>
+    public bool IsHidden => TextVisibility.IsHidden(Element);
+
+    /// <summary>
     /// Replaces the run's text, keeping the element (and so every later index) even when the text is empty.
     /// "\n" splits the run into paragraphs, which shifts later indices. Runs holding special characters are only
     /// overwritten with <paramref name="force"/>.

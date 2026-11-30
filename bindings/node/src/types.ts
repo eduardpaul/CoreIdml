@@ -44,6 +44,8 @@ export interface TextFormat {
   strokeTint?: number;
   /** False italic in degrees, -85 to 85; positive leans right. */
   skew?: number;
+  /** No Break: the line never breaks inside the text (a name, a number with its unit). */
+  noBreak?: boolean;
   /** With `underline`: weight in points. */
   underlineWeight?: number;
   /** Points below the baseline. */
@@ -438,7 +440,7 @@ export interface SummaryOptions {
   /** Only these 0-based pages, with their stories and links. */
   pages?: number[];
   /** Only these parts: `pages`, `offPage`, `stories`, `links`, `resources`. */
-  sections?: Array<'pages' | 'offPage' | 'stories' | 'links' | 'resources'>;
+  sections?: Array<'pages' | 'offPage' | 'stories' | 'links' | 'resources' | 'conditions' | 'hyperlinks'>;
 }
 
 export interface ItemSummary extends JsonObject {
@@ -483,6 +485,10 @@ export interface RunSummary extends JsonObject {
   special?: boolean;
   /** Recorded with Track Changes. `deleted` text is not shown (nor in the story text); it keeps its index. */
   change?: "inserted" | "deleted" | "moved";
+  /** Conditional text: the names of the conditions applied to the run. */
+  conditions?: string[];
+  /** Its conditions are all hidden: InDesign does not show it (nor the story text); it keeps its index. */
+  hidden?: boolean;
 }
 
 export interface StorySummary extends JsonObject {
@@ -526,6 +532,47 @@ export interface DocumentSummary extends JsonObject {
   layers?: string[];
   tags?: string[];
   fonts?: string[];
+  /** Conditional text conditions, `visible` as shown now. Left out when the document has none. */
+  conditions?: ConditionSummary[];
+  /** Saved visibilities of the conditions; `active` is the set applied last. */
+  conditionSets?: ConditionSetSummary[];
+  /** Hyperlinks and cross-references. Left out when the document has none. */
+  hyperlinks?: HyperlinkSummary[];
+  /** Bookmarks as a tree of titles (the PDF outline). */
+  bookmarks?: BookmarkSummary[];
+}
+
+export interface ConditionSummary extends JsonObject {
+  name: string;
+  visible: boolean;
+}
+
+export interface ConditionSetSummary extends JsonObject {
+  name: string;
+  active?: boolean;
+  /** The conditions the set shows; it hides the others. */
+  visible: string[];
+}
+
+export interface HyperlinkSummary extends JsonObject {
+  name: string;
+  /** What the link is on. */
+  source: 'text' | 'crossReference' | 'pageItem' | 'unknown';
+  /** The linked text (text and cross-reference sources). */
+  text?: string;
+  /** The story holding the text, or the page item. */
+  sourceId?: string;
+  /** Destination: a URL, a page (its name), or a text anchor (its name). */
+  url?: string;
+  page?: string;
+  anchor?: string;
+  /** Hidden from InDesign's Hyperlinks panel (tables of contents and indexes make these). */
+  hidden?: boolean;
+}
+
+export interface BookmarkSummary extends JsonObject {
+  title: string;
+  children?: BookmarkSummary[];
 }
 
 export interface XmlNode extends JsonObject {
@@ -605,6 +652,10 @@ export interface PdfExportOptions extends ProgressOptions {
   includeMasterItems?: boolean;
   /** Pages with the document's bleed around the trim size (TrimBox inside MediaBox and BleedBox). Default false: trim-size pages. */
   includeBleed?: boolean;
+  /** Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors). Default true. */
+  includeHyperlinks?: boolean;
+  /** The document's bookmarks as the PDF outline. Default true. */
+  includeBookmarks?: boolean;
   /** Title in the PDF's metadata. */
   title?: string;
   [option: string]: unknown;

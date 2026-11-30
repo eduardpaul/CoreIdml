@@ -22,13 +22,15 @@ public sealed class SummaryOptions
     public List<int>? Pages { get; set; }
 
     /// <summary>
-    /// Parts of the summary to include: "pages", "offPage", "stories", "links", "resources" (styles, swatches,
-    /// layers, tags, fonts). Null includes all of them. Parts left out are omitted from the JSON.
+    /// Parts of the summary to include: "pages", "offPage", "stories", "links" (placed images), "resources" (styles,
+    /// swatches, layers, tags, fonts), "conditions" (conditional text conditions and sets), "hyperlinks" (hyperlinks,
+    /// cross-references and bookmarks). Null includes all of them. Parts left out, and conditions or hyperlinks the
+    /// document does not have, are omitted from the JSON.
     /// </summary>
     public List<string>? Sections { get; set; }
 
     /// <summary>The section names <see cref="Sections"/> accepts.</summary>
-    public static IReadOnlyList<string> SectionNames { get; } = ["pages", "offPage", "stories", "links", "resources"];
+    public static IReadOnlyList<string> SectionNames { get; } = ["pages", "offPage", "stories", "links", "resources", "conditions", "hyperlinks"];
 }
 
 public sealed class DocumentSummary
@@ -66,6 +68,72 @@ public sealed class DocumentSummary
 
     /// <summary>Font families the document uses.</summary>
     public List<string>? Fonts { get; set; }
+
+    /// <summary>
+    /// Conditional text conditions and whether each is shown now (<c>Condition@Visible</c>, what InDesign lays out and
+    /// exports). Text whose conditions are all hidden is not shown (story runs say <c>hidden</c>).
+    /// </summary>
+    public List<ConditionSummary>? Conditions { get; set; }
+
+    /// <summary>Condition sets: saved visibilities of the conditions; the active one was applied last.</summary>
+    public List<ConditionSetSummary>? ConditionSets { get; set; }
+
+    /// <summary>Hyperlinks and cross-references (written to the PDF as link annotations).</summary>
+    public List<HyperlinkSummary>? Hyperlinks { get; set; }
+
+    /// <summary>Bookmarks as a tree of titles (the PDF outline).</summary>
+    public List<BookmarkSummary>? Bookmarks { get; set; }
+}
+
+public sealed class ConditionSummary
+{
+    public string Name { get; set; } = string.Empty;
+
+    public bool Visible { get; set; }
+}
+
+public sealed class ConditionSetSummary
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The set the document's conditions were last switched to (InDesign's active set).</summary>
+    public bool? Active { get; set; }
+
+    /// <summary>The conditions the set shows; the others it hides.</summary>
+    public List<string> Visible { get; set; } = [];
+}
+
+public sealed class HyperlinkSummary
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>What the link is on: "text", "crossReference" or "pageItem".</summary>
+    public string Source { get; set; } = string.Empty;
+
+    /// <summary>The linked text (text and cross-reference sources), truncated like other text.</summary>
+    public string? Text { get; set; }
+
+    /// <summary>The story holding the text, or the page item.</summary>
+    public string? SourceId { get; set; }
+
+    /// <summary>A URL destination.</summary>
+    public string? Url { get; set; }
+
+    /// <summary>A page destination: the page's name (as numbered in the document).</summary>
+    public string? Page { get; set; }
+
+    /// <summary>A text anchor destination (or a cross-reference's paragraph): its name.</summary>
+    public string? Anchor { get; set; }
+
+    /// <summary>Hidden from InDesign's Hyperlinks panel (tables of contents and indexes make these).</summary>
+    public bool? Hidden { get; set; }
+}
+
+public sealed class BookmarkSummary
+{
+    public string Title { get; set; } = string.Empty;
+
+    public List<BookmarkSummary>? Children { get; set; }
 }
 
 public sealed class PageSummary
@@ -161,6 +229,15 @@ public sealed class RunSummary
     /// (nor in the story text, previews or fit checks); it keeps its run index.
     /// </summary>
     public string? Change { get; set; }
+
+    /// <summary>Names of the conditions applied to the run (conditional text); null when it has none.</summary>
+    public List<string>? Conditions { get; set; }
+
+    /// <summary>
+    /// True when the run's conditions are all hidden: InDesign does not show it (nor the story text, previews or fit
+    /// checks); it keeps its run index.
+    /// </summary>
+    public bool? Hidden { get; set; }
 }
 
 public sealed class LinkSummary

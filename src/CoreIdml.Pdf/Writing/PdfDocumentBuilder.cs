@@ -72,8 +72,9 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     /// writes the boxes this way: all equal at the trim size, or the trim inside the bleed (01-doc-bleed-slug). A page
     /// that uses <paramref name="transparency"/> is a transparency group in <see cref="BlendSpace"/>, as InDesign
     /// writes every page (<c>/Group &lt;&lt;/S /Transparency /CS /DeviceCMYK&gt;&gt;</c> in 04-fx-opacity-blend).
+    /// <paramref name="links"/> are the page's link annotations.
     /// </summary>
-    public void AddPage(double width, double height, CoreIdml.Rect trim, ContentBuilder content, bool transparency = false)
+    public void AddPage(double width, double height, CoreIdml.Rect trim, ContentBuilder content, bool transparency = false, IReadOnlyList<PdfLink>? links = null)
     {
         var page = writer.Reserve();
         var contents = writer.Reserve();
@@ -81,7 +82,8 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         var media = $"[0 0 {Number(width)} {Number(height)}]";
         var trimBox = $"[{Number(trim.X)} {Number(trim.Y)} {Number(trim.X + trim.Width)} {Number(trim.Y + trim.Height)}]";
         var group = transparency ? $" /Group <</Type /Group /S /Transparency /CS {BlendSpace}>>" : string.Empty;
-        writer.WriteObject(page, $"<</Type /Page /Parent {Ref(pagesObject)} /MediaBox {media} /BleedBox {media} /TrimBox {trimBox}{group} /Resources {Ref(resourcesObject)} /Contents {Ref(contents)}>>");
+        var annotations = Annotations(links);
+        writer.WriteObject(page, $"<</Type /Page /Parent {Ref(pagesObject)} /MediaBox {media} /BleedBox {media} /TrimBox {trimBox}{group} /Resources {Ref(resourcesObject)} /Contents {Ref(contents)}{annotations}>>");
         pageObjects.Add(page);
     }
 
@@ -476,7 +478,8 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         writer.WriteObject(resourcesObject, resources.ToString());
         writer.WriteObject(pagesObject, $"<</Type /Pages /Count {pageObjects.Count} /Kids [{string.Join(' ', pageObjects.Select(Ref))}]>>");
         var catalog = writer.Reserve();
-        writer.WriteObject(catalog, $"<</Type /Catalog /Pages {Ref(pagesObject)}>>");
+        var linkEntries = LinkCatalogEntries();
+        writer.WriteObject(catalog, $"<</Type /Catalog /Pages {Ref(pagesObject)}{linkEntries}>>");
         var info = writer.Reserve();
         var titleEntry = string.IsNullOrEmpty(title) ? string.Empty : " /Title " + TextString(title);
         writer.WriteObject(info, $"<</Producer {TextString("CoreIdml " + IdmlDocument.LibraryVersion)}{titleEntry}>>");

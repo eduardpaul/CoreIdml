@@ -198,7 +198,8 @@ doc.importXml(xmlText, { at: '/Root/module', characterStyles: { b: 'Bold' } });
 ```
 
 Summary options: `maxTextLength` (200), `includeRuns` (`false`), `includeResources` (`true`), `pages` (0-based
-indices) and `sections` (any of `'pages'`, `'stories'`, `'links'`, `'offPage'`, `'resources'`). A run holding
+indices) and `sections` (any of `'pages'`, `'stories'`, `'links'`, `'offPage'`, `'resources'`, `'conditions'`,
+`'hyperlinks'`; conditions, hyperlinks and bookmarks are listed when the document has them). A run holding
 special characters, such as a page number, is only overwritten with `{ force: true }`. Tagged templates work as in
 SimpleIDML (`simpleidml-setcontent`, `-ignorecontent`, `-forcecontent`, `href`); import options are `fit`,
 `characterStyles` and `relinkOnly`. `doc.importPages(other)` merges documents, and `before.diff(after)` and
@@ -226,6 +227,8 @@ folders of the engine's file system to use those instead. The report says what t
   do not add is replaced by a standard PDF font, not embedded, and reported. Check the font licences of what you add.
 - **Links.** IDML links images: they are found by file name in `linkDirectories`, at their recorded path, or through
   `linkRemap` (`{ 'old.psd': '/links/new.jpg' }`). `maxImageDpi` and `jpegQuality` (85) keep the PDF small.
+- **Links and bookmarks.** Hyperlinks and cross-references become link annotations, bookmarks the PDF outline, as
+  InDesign exports them; `includeHyperlinks: false` and `includeBookmarks: false` leave them out.
 
 The other way, `importPdf` rebuilds an editable document from the bytes of a PDF: text frames with inferred
 paragraph and character styles, image frames and shapes. IDML links its images, so the extracted images are written

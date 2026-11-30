@@ -162,7 +162,7 @@ judgement and the agent's help.
 | Auto-size | none | none | the PDF export and `idml_check_fit` size the last frame of a story to its text (phase 1); the model and spec cannot set it yet |
 | Flexible columns, frame fitting | `ImageFit` when placing an image | `idml_relink_image` refit | columns fixed |
 | Flex Layout | **unknown elements are not page items**: children invisible | — | children not drawn |
-| Conditions | none | none | **`AppliedConditions` ignored: hidden text is drawn, measured and filled** |
+| Conditions | `ContentRun.Conditions`, `ContentRun.IsHidden` (read only) | `idml_get_story` (`conditions`, `hidden`) | hidden text (`HiddenText`) left out of layout, fit checks, story text, find, replace and fill (phase 1) |
 | Moving and resizing items | `SetBounds`, `MovePageItem`, duplicate, layers | `idml_edit_item`, `idml_duplicate_item` | — |
 | Editions by data | `Fill`, `ReplaceText`, XML import, `ImportPages` (one document per record) | `idml_fill`, `idml_replace_text`, `idml_import_xml`, `idml_merge` | — |
 | Language | `CharacterFormat.Language` | none | hyphenation per language |
@@ -196,10 +196,12 @@ Record the exact XML, especially for Flex, snapshots and linked stories, in this
 
 ### Phase 1: correctness fixes, independent of the feature (small, ship first)
 
-1. **Conditional text:** a helper `TextVisibility.IsHidden(element)` (applied conditions all hidden) used by
-   `StoryReader` (composer and PDF), `TextFit`, `TextOps.GetText` / summaries (with an option to include hidden
-   text), `Fill` and `ReplaceText` (report matches in hidden text separately rather than silently editing an edition
-   the user cannot see). Tests with `conditions.idml`.
+1. ~~**Conditional text:**~~ done: `TextVisibility.IsHidden(element)` (text in a `HiddenText` element, where InDesign
+   writes the text whose conditions are all hidden) is used by `StoryReader` (composer and PDF), `TextFit`,
+   `TextOps.GetText` / summaries, `Fill` and `ReplaceText`, which leave hidden text alone; `idml_get_story` marks
+   hidden runs. Checked against `11-long-conditional-text` (see the feature matrix row). Not done: an option to
+   include hidden text, reporting matches in hidden text separately, and re-hiding text when `Condition@Visible`
+   changes (phase 2's `Conditions` API must move text in and out of `HiddenText`).
 2. **Flex containers:** once phase 0 gives the element name, make it a page item kind that holds items (a `Group`
    subclass `FlexContainer`), so its children are found, filled and drawn at their stored positions. Until then,
    `IdmlValidator` warns on any unknown element under a spread that contains page items, so a user learns about the

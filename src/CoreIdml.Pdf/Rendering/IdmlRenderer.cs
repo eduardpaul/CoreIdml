@@ -123,6 +123,7 @@ internal sealed partial class IdmlRenderer : IDisposable
                 throw new OperationCanceledException("The PDF export was cancelled.");
             }
         }
+        FinishLinks(selected);
         Pdf.Finish(options.Title);
         Pdf.Dispose();
         AssignPages(document, fonts.Substitutions);
@@ -464,7 +465,7 @@ internal sealed partial class IdmlRenderer : IDisposable
                 DrawItem(item, content, page.Name, null);
             }
         }
-        Pdf.AddPage(pageRect.Width, pageRect.Height, new Rect(bleed.Left, bleed.Bottom, size.Width, size.Height), content, pageTransparency);
+        Pdf.AddPage(pageRect.Width, pageRect.Height, new Rect(bleed.Left, bleed.Bottom, size.Width, size.Height), content, pageTransparency, TakePageLinks());
     }
 
     /// <summary>
@@ -573,6 +574,7 @@ internal sealed partial class IdmlRenderer : IDisposable
         var sizeKey = SizeKey(item, pageName, master);
         var contours = FrameContours(item, sizeKey);
         var bounds = FrameBounds(item, sizeKey);
+        RecordItemLink(item, bounds, content);
         var closed = contours.Count > 0 && contours.All(contour => !contour.IsOpen);
 
         // Fill.
@@ -1204,6 +1206,12 @@ internal sealed partial class IdmlRenderer : IDisposable
                     break;
                 case TextRuleOp rule:
                     DrawTextRule(rule, content);
+                    break;
+                case LinkAreaOp area:
+                    RecordLinkArea(area, content);
+                    break;
+                case AnchorOp anchor:
+                    RecordAnchor(anchor, content);
                     break;
                 case ParagraphShadingOp shading:
                     DrawParagraphShading(shading, content, bounds);

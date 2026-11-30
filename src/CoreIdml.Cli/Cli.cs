@@ -19,6 +19,9 @@ internal enum CliType
     /// <summary>An option without a value.</summary>
     Flag,
 
+    /// <summary>An option without a value that turns off an argument that is on by default (<c>--no-links</c>).</summary>
+    Off,
+
     /// <summary>Comma-separated integers ("0,2,5").</summary>
     IntList,
 
@@ -49,7 +52,7 @@ internal sealed record CliCommand(string Name, string Tool, string Help, IReadOn
 {
     public string Synopsis =>
         string.Join(' ', [Name, .. Values.Select(value => value.Optional ? $"[{value.Label}]" : value.Rest ? $"<{value.Label}>..." : $"<{value.Label}>"),
-            .. Options.Select(option => option.Type == CliType.Flag ? $"[{option.Flag}]" : $"[{option.Flag} {option.Property}]")]);
+            .. Options.Select(option => option.Type is CliType.Flag or CliType.Off ? $"[{option.Flag}]" : $"[{option.Flag} {option.Property}]")]);
 }
 
 /// <summary>
@@ -71,7 +74,7 @@ internal static class Cli
     [
         new("summary", "idml_summarize", "pages, frames, stories, links, styles", [File],
             [new("--runs", "includeRuns", CliType.Flag), new("--max-text", "maxTextLength", CliType.Int), new("--pages", "pages", CliType.IntList),
-                new("--sections", "sections", CliType.StringList, Help: "pages,offPage,stories,links,resources")]),
+                new("--sections", "sections", CliType.StringList, Help: "pages,offPage,stories,links,resources,conditions,hyperlinks")]),
         new("story", "idml_get_story", "one story with indexed content runs", [File, new("storyId", "storyId")], [new("--paragraphs", "includeParagraphs", CliType.Flag)]),
         new("find", "idml_find", "frames and stories by name, label, tag, kind or text", [File],
             [new("--text", "text"), new("--name", "name"), new("--label", "label"), new("--tag", "tag"), new("--kind", "kind"), new("--page", "pageIndex", CliType.Int), new("--max", "maxResults", CliType.Int)]),
@@ -93,7 +96,8 @@ internal static class Cli
         new("to-pdf", "idml_to_pdf", "render to PDF; reports missing fonts, links and overset text", [File],
             [new("-o", "outPath", CliType.Path), new("--fonts", "fonts", CliType.Path, Repeatable: true), new("--links", "linkDirectories", CliType.Path, Repeatable: true),
                 new("--pages", "pages", CliType.IntList), new("--max-dpi", "maxImageDpi", CliType.Double), new("--jpeg-quality", "jpegQuality", CliType.Int),
-                new("--bleed", "includeBleed", CliType.Flag), new("--options", "options", CliType.JsonFile)]),
+                new("--bleed", "includeBleed", CliType.Flag), new("--no-links", "includeHyperlinks", CliType.Off),
+                new("--no-bookmarks", "includeBookmarks", CliType.Off), new("--options", "options", CliType.JsonFile)]),
         new("from-pdf", "idml_from_pdf", "rebuild an IDML from a PDF (images to <out>-links/)", [new("path", "file.pdf", CliType.Path)],
             [new("-o", "outPath", CliType.Path), new("--images", "imageDirectory", CliType.Path), new("--pages", "pages", CliType.IntList),
                 new("--fonts", "fonts", CliType.Path, Repeatable: true), new("--preserve-line-breaks", "preserveLineBreaks", CliType.Flag), new("--options", "options", CliType.JsonFile)]),
@@ -266,9 +270,9 @@ internal static class Cli
                 positional.Add(arg);
                 continue;
             }
-            if (option.Type == CliType.Flag)
+            if (option.Type is CliType.Flag or CliType.Off)
             {
-                arguments[option.Property] = true;
+                arguments[option.Property] = option.Type == CliType.Flag;
                 continue;
             }
             if (++i >= args.Length)

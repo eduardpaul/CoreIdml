@@ -160,6 +160,14 @@ public static partial class IdmlJson
         summary.Stories = !Wants("stories") ? null : stories.Values
             .Where(story => pageFilter is null || FramesOf(story).Any(frame => framePage.ContainsKey(frame.Id)))
             .Select(story => DescribeStory(story, FramesOf(story), options.MaxTextLength, options.IncludeRuns)).ToList();
+        if (Wants("conditions"))
+        {
+            DescribeConditions(document, summary);
+        }
+        if (Wants("hyperlinks"))
+        {
+            DescribeHyperlinks(document, summary, options.MaxTextLength);
+        }
         return summary;
     }
 
@@ -422,7 +430,7 @@ public static partial class IdmlJson
         {
             Id = story.Id,
             Text = Truncate(story.Text, maxTextLength),
-            WordCount = runs.Where(run => run.TrackedChange != "deleted").Sum(run => ContentRun.CountWords(run.Text)),
+            WordCount = runs.Where(run => !run.IsHidden).Sum(run => ContentRun.CountWords(run.Text)),
             RunCount = runs.Count,
             Tables = story.Tables.Count,
             Frames = frames.Select(frame => frame.Id).ToList(),
@@ -436,6 +444,8 @@ public static partial class IdmlJson
                     Scope = run.Scope,
                     Special = run.HasSpecialCharacters ? true : null,
                     Change = run.TrackedChange,
+                    Conditions = run.Conditions is { Count: > 0 } conditions ? [.. conditions] : null,
+                    Hidden = ConditionalText.IsHidden(run.Element) ? true : null,
                 }).ToList()
                 : null,
         };

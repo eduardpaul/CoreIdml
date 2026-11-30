@@ -150,8 +150,8 @@ public sealed partial class TagCatalog
                     break;
                 case "Properties" or "XMLAttribute" or "Note":
                     break;
-                case "Change" when TrackedChanges.IsDeletion(child):
-                    // Deleted tracked text is not part of the current text (see TrackedChanges).
+                case var _ when TextVisibility.IsHiddenScope(child):
+                    // Deleted tracked text and hidden conditional text are not part of the current text (see TextVisibility).
                     break;
                 default:
                     ExportContent(child, owner, node, result, includeImageLinks);

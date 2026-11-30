@@ -133,7 +133,8 @@ class Document:
     def summary(self, options: Optional[_Json] = None) -> dict[str, Any]:
         """A summary for programs and agents: pages, frames with positions and text, stories, links, styles, swatches,
         tags. Options: ``maxTextLength`` (200), ``includeRuns`` (False), ``includeResources`` (True), ``pages``
-        (0-based indices) and ``sections`` (any of ``pages``, ``stories``, ``links``, ``offPage``, ``resources``)."""
+        (0-based indices) and ``sections`` (any of ``pages``, ``stories``, ``links``, ``offPage``, ``resources``,
+        ``conditions``, ``hyperlinks``; conditions, hyperlinks and bookmarks are listed when the document has them)."""
         text = ctypes.c_void_p()
         check(native().coreidml_document_summary(self._open_handle(), _json(options, "options"), ctypes.byref(text)))
         return _take_json(text)
