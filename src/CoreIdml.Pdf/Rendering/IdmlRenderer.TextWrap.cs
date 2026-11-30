@@ -182,21 +182,27 @@ internal sealed partial class IdmlRenderer
     }
 
     /// <summary>
-    /// The shape an object-shape wrap follows (<c>ContourOption@ContourType</c>): the frame's path for Same as
-    /// Clipping, Graphic Frame and a user-modified path, its box for Bounding Box, the opaque part of a placed PNG for
-    /// Alpha Channel (see <see cref="AlphaShape"/>). Null for the other contours read from the image (detect edges,
-    /// Photoshop path), which are not supported, and for an alpha channel that cannot be read: such an item does not wrap.
+    /// The shape an object-shape wrap follows (<c>ContourOption@ContourType</c>): the frame's path for Graphic Frame
+    /// and a user-modified path, and for Same as Clipping when the image has no clipping path; its box for Bounding
+    /// Box; the opaque part of a placed PNG for Alpha Channel (see <see cref="AlphaShape"/>); the image's clipping
+    /// path, its edges or its Photoshop path for the others (see <see cref="WrapContour"/>). Null when the image cannot
+    /// be read for them: such an item does not wrap.
     /// </summary>
-    private List<Outline>? ContourOutlines(XElement preference, List<Outline> outlines, XElement? graphic, CoreIdml.Matrix transform) =>
-        (preference.Element("ContourOption")?.Attribute("ContourType")?.Value ?? "SameAsClipping") switch
+    private List<Outline>? ContourOutlines(XElement preference, List<Outline> outlines, XElement? graphic, CoreIdml.Matrix transform)
+    {
+        var option = preference.Element("ContourOption");
+        var type = option?.Attribute("ContourType")?.Value ?? "SameAsClipping";
+        return type switch
         {
             "BoundingBox" => [BoxOutline(Bounds(outlines))],
             "AlphaChannel" => graphic is null ? null : AlphaShape(graphic) is { Count: > 0 } strips
                 ? strips.Select(strip => BoxOutline(strip, CoreIdml.Matrix.Parse(graphic.Attribute("ItemTransform")?.Value).Then(transform))).ToList()
                 : null,
-            "DetectEdges" or "PhotoshopPath" => null,
+            "SameAsClipping" or "DetectEdges" or "PhotoshopPath" => (graphic is null ? null : WrapContour(graphic, type, option, transform))
+                ?? (type == "SameAsClipping" ? outlines : null),
             _ => outlines,
         };
+    }
 
     private static Outline BoxOutline(Rect box, CoreIdml.Matrix? transform = null)
     {

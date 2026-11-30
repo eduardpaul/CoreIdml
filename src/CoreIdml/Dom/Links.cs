@@ -51,8 +51,28 @@ public sealed class ImageLink : IdmlNode
                 return;
             }
         }
-        SetAttribute("LinkResourceURI", ImageSource.ToLinkUriOrKeep(uriOrPath));
+        Retarget(Element, ImageSource.ToLinkUriOrKeep(uriOrPath));
     }
+
+    /// <summary>
+    /// Points a <c>Link</c> element at <paramref name="uri"/>. The clipping path InDesign computed from the old file
+    /// (Detect Edges, Alpha Channel or a Photoshop path, stored in the image's <c>ClippingPathGeometry</c>) is dropped
+    /// when the file name changes, so that it is computed from the new file, as InDesign recomputes it on relink; the
+    /// same file moved keeps it (from memory: no sample relinks a clipped image).
+    /// </summary>
+    internal static void Retarget(XElement link, string uri)
+    {
+        var old = link.Attribute("LinkResourceURI")?.Value;
+        link.SetAttributeValue("LinkResourceURI", uri);
+        if (link.Parent is { } graphic && !string.Equals(FileName(old), FileName(uri), StringComparison.OrdinalIgnoreCase)
+            && graphic.Element("ClippingPathSettings")?.Attribute("ClippingType")?.Value is "DetectEdges" or "AlphaChannel" or "PhotoshopPath")
+        {
+            graphic.Element(IdmlXml.Properties)?.Element("ClippingPathGeometry")?.Remove();
+        }
+    }
+
+    private static string FileName(string? uri) =>
+        uri is null ? string.Empty : System.Uri.UnescapeDataString(uri[(uri.LastIndexOfAny(['/', '\\', ':']) + 1)..]);
 }
 
 /// <summary>A font family used by the document (Resources/Fonts.xml).</summary>

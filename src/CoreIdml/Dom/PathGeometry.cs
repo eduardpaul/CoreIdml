@@ -52,9 +52,14 @@ internal static class PathGeometry
     }
 
     /// <summary>Every sub-path of the item with its Bézier handles, in the item's inner coordinates.</summary>
-    public static IReadOnlyList<PathContour> Contours(XElement item)
+    public static IReadOnlyList<PathContour> Contours(XElement item) => ReadContours(item.Element(IdmlXml.Properties)?.Element("PathGeometry"));
+
+    /// <summary>
+    /// The sub-paths of a geometry element holding <c>GeometryPathType</c> children: an item's <c>PathGeometry</c>, or
+    /// an image's <c>ClippingPathGeometry</c> (in the image's inner coordinates).
+    /// </summary>
+    public static IReadOnlyList<PathContour> ReadContours(XElement? geometry)
     {
-        var geometry = item.Element(IdmlXml.Properties)?.Element("PathGeometry");
         if (geometry is null)
         {
             return [];

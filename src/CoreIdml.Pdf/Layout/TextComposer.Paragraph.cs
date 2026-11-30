@@ -242,7 +242,7 @@ internal sealed partial class TextComposer
 
             bool Relax(int end, bool forced, bool hyphen, bool last)
             {
-                var space = hyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1])) : line.Space;
+                var space = hyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1]), glyphs[end - 1].HangRight) : line.Space;
                 double badness;
                 if (justified && !line.HasTab)
                 {

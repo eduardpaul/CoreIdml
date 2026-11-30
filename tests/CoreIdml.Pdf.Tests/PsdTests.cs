@@ -430,6 +430,9 @@ internal sealed record PsdBuilder(int Width, int Height)
 
     public List<Layer> Layers { get; init; } = [];
 
+    /// <summary>Image resource blocks written as they are after the others (8BIM signature included).</summary>
+    public byte[] ExtraResources { get; init; } = [];
+
     public byte[] Build()
     {
         var output = new List<byte>();
@@ -460,6 +463,7 @@ internal sealed record PsdBuilder(int Width, int Height)
             U32(resources, 6);
             resources.AddRange([0, 0, 0, 1, 0, 0]); // version 1, hasRealMergedData false, padding
         }
+        resources.AddRange(ExtraResources);
         U32(output, (uint)resources.Count);
         output.AddRange(resources);
         var layerInfo = new List<byte>();

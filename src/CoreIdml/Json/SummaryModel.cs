@@ -230,6 +230,15 @@ public sealed class ItemSummary
 
     public string? ImageUri { get; set; }
 
+    /// <summary>
+    /// The placed image's clipping path (<c>ClippingPathSettings@ClippingType</c>): detectEdges, alphaChannel,
+    /// photoshopPath or userModifiedPath; null when it is clipped to its frame only.
+    /// </summary>
+    public string? Clipping { get; set; }
+
+    /// <summary>The Photoshop path a photoshopPath clipping uses (<c>AppliedPathName</c>, its name in the image file).</summary>
+    public string? ClippingPath { get; set; }
+
     /// <summary>The object style applied to the item, when it is not a built-in one ([None], [Normal Text Frame], ...).</summary>
     public string? ObjectStyle { get; set; }
 }

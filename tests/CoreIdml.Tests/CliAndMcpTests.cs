@@ -755,6 +755,47 @@ public class CliAndMcpTests
     }
 
     [Fact]
+    public void Edit_item_and_the_cli_set_a_story_s_optical_margin_alignment()
+    {
+        var path = TestFiles.TempPath(".idml");
+        var edited = TestFiles.TempPath(".idml");
+        var cleared = TestFiles.TempPath(".idml");
+        var client = new McpTestClient();
+        client.CallText("idml_create", new JsonObject
+        {
+            ["spec"] = JsonNode.Parse("""{ "pages": [ { "items": [ { "type": "rectangle", "name": "box", "x": 0, "y": 0, "width": 50, "height": 50 }, { "type": "text", "name": "copy", "x": 0, "y": 60, "width": 200, "height": 100, "text": "“Quoted.”" } ] } ] }"""),
+            ["outPath"] = path,
+        });
+
+        client.CallText("idml_edit_item", new JsonObject { ["path"] = path, ["outPath"] = edited, ["name"] = "copy", ["opticalMargin"] = 14 });
+        var copyId = OpenItem(edited, "copy");
+        var (exitCode, _, error, _) = CliRunner.Run("edit-item", edited, copyId, "--optical-margin", "0", "-o", cleared);
+
+        using (var document = IdmlDocument.Open(edited))
+        {
+            var story = ((Dom.TextFrame)document.AllPageItems.Single(item => item.Name == "copy")).Story;
+            Assert.Equal(14, story.OpticalMarginSize);
+            // As 08-para-optical-margin stores it.
+            Assert.Equal(("true", "14"), (story.Element.Element("StoryPreference")!.Attribute("OpticalMarginAlignment")!.Value, story.Element.Element("StoryPreference")!.Attribute("OpticalMarginSize")!.Value));
+        }
+        Assert.True(exitCode == 0, error);
+        using (var document = IdmlDocument.Open(cleared))
+        {
+            var story = ((Dom.TextFrame)document.AllPageItems.Single(item => item.Name == "copy")).Story;
+            Assert.Null(story.OpticalMarginSize);
+            Assert.Equal(("false", "14"), (story.Element.Element("StoryPreference")!.Attribute("OpticalMarginAlignment")!.Value, story.Element.Element("StoryPreference")!.Attribute("OpticalMarginSize")!.Value));
+        }
+        Assert.Contains("apply to text frames", client.CallError("idml_edit_item", new JsonObject { ["path"] = path, ["name"] = "box", ["opticalMargin"] = 12, ["dryRun"] = true }), StringComparison.Ordinal);
+        Assert.Contains("opticalMargin -1 is outside", client.CallError("idml_edit_item", new JsonObject { ["path"] = path, ["name"] = "copy", ["opticalMargin"] = -1, ["dryRun"] = true }), StringComparison.Ordinal);
+
+        static string OpenItem(string file, string name)
+        {
+            using var document = IdmlDocument.Open(file);
+            return document.AllPageItems.Single(item => item.Name == name).Id;
+        }
+    }
+
+    [Fact]
     public void Object_styles_are_defined_with_define_style_and_applied_with_edit_item()
     {
         var path = TestFiles.TempPath(".idml");

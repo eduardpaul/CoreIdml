@@ -566,6 +566,29 @@ public class DocumentSpecTests
         Assert.Equal("true", Attribute("IgnoreWrap"));
     }
 
+    [Fact]
+    public void Optical_margin_alignment_is_written_on_the_story_as_InDesign_stores_it()
+    {
+        // The size is in points whatever the unit, as InDesign's Story panel.
+        var spec = """
+        { "unit": "mm", "pages": [ { "items": [
+          { "type": "text", "name": "on", "x": 10, "y": 10, "width": 80, "height": 40, "text": "“x”", "opticalMargin": 14 },
+          { "type": "text", "name": "off", "x": 10, "y": 60, "width": 80, "height": 40, "text": "x", "opticalMargin": 0 }
+        ] } ] }
+        """;
+        Assert.Empty(IdmlJson.CheckSpec(spec));
+        using var document = IdmlJson.CreateDocument(spec);
+
+        System.Xml.Linq.XElement Preference(string name) => ((TextFrame)document.AllPageItems.Single(item => item.Name == name)).Story.Element.Element("StoryPreference")!;
+        // 08-para-optical-margin: StoryPreference OpticalMarginAlignment="true" OpticalMarginSize="14".
+        Assert.Equal(("true", "14"), (Preference("on").Attribute("OpticalMarginAlignment")!.Value, Preference("on").Attribute("OpticalMarginSize")!.Value));
+        Assert.Equal(("false", "12"), (Preference("off").Attribute("OpticalMarginAlignment")!.Value, Preference("off").Attribute("OpticalMarginSize")!.Value));
+        Assert.Contains("pages[0].items[0]: unknown field 'opticalMarginSize', ignored (did you mean 'opticalMargin'?).",
+            IdmlJson.CheckSpec("""{ "pages": [ { "items": [ { "type": "text", "opticalMarginSize": 14 } ] } ] }"""));
+        Assert.Contains("pages[0].items[0]: 'opticalMargin' does not apply to a rectangle item; it is ignored.",
+            IdmlJson.CheckSpec("""{ "pages": [ { "items": [ { "type": "rectangle", "opticalMargin": 14 } ] } ] }"""));
+    }
+
     [Theory]
     [InlineData("""{ "type": "rectangle", "wrap": "around" }""", "Unknown wrap 'around'. Use none, boundingBox, objectShape, jumpObject or nextColumn.")]
     [InlineData("""{ "type": "rectangle", "wrap": "boundingBox", "wrapSide": "top" }""", "Unknown wrapSide 'top'. Use both, left, right, towardsSpine, awayFromSpine or largest.")]

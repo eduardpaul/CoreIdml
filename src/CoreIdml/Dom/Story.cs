@@ -27,6 +27,36 @@ public sealed class Story : IdmlNode
 
     public IReadOnlyList<Table> Tables => Element.Descendants("Table").Select(table => new Table(Document, table)).ToList();
 
+    /// <summary>
+    /// Optical Margin Alignment (Story panel): the size in points whose overhang punctuation and letter edges take at
+    /// the frame's edges (the type's size gives the intended amount), or null when it is off. InDesign stores it on the
+    /// story (<c>StoryPreference@OpticalMarginAlignment</c>, <c>@OpticalMarginSize</c>); off keeps the size, as InDesign does.
+    /// </summary>
+    public double? OpticalMarginSize
+    {
+        get => Element.Element("StoryPreference") is { } preference && preference.Attribute("OpticalMarginAlignment")?.Value == "true"
+            ? IdmlXml.ParseDouble(preference.Attribute("OpticalMarginSize")?.Value) ?? 12
+            : null;
+        set
+        {
+            if (value is <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The optical margin size must be positive (null turns it off).");
+            }
+            var preference = Element.Element("StoryPreference");
+            if (preference is null)
+            {
+                preference = new XElement("StoryPreference", new XAttribute("OpticalMarginAlignment", "false"), new XAttribute("OpticalMarginSize", "12"));
+                Element.AddFirst(preference);
+            }
+            preference.SetAttributeValue("OpticalMarginAlignment", value is null ? "false" : "true");
+            if (value is { } size)
+            {
+                preference.SetAttributeValue("OpticalMarginSize", IdmlXml.Format(size));
+            }
+        }
+    }
+
     /// <summary>Text frames displaying this story, in thread order.</summary>
     public IReadOnlyList<TextFrame> Frames
     {

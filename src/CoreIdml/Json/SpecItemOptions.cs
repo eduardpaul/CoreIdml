@@ -5,7 +5,7 @@ namespace CoreIdml.Json;
 
 public static partial class IdmlJson
 {
-    private const string TextFrameOptionNames = "autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin and ignoreWrap";
+    private const string TextFrameOptionNames = "autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin, ignoreWrap and opticalMargin";
 
     /// <summary>
     /// Applies the text wrap (any item) and the auto-size, balance, first baseline and ignore-wrap options (text frames)
@@ -27,7 +27,7 @@ public static partial class IdmlJson
 
     private static bool HasTextFrameOptions(ItemSpec spec) =>
         spec.AutoSize is not null || spec.AutoSizeFrom is not null || spec.AutoSizeMinHeight is not null || spec.BalanceColumns is not null
-        || spec.FirstBaseline is not null || spec.FirstBaselineMin is not null || spec.IgnoreWrap is not null;
+        || spec.FirstBaseline is not null || spec.FirstBaselineMin is not null || spec.IgnoreWrap is not null || spec.OpticalMargin is not null;
 
     private static void ApplyItemOptions(PageItem item, ItemSpec spec, string? unit)
     {
@@ -73,6 +73,11 @@ public static partial class IdmlJson
             if (spec.IgnoreWrap is { } ignoreWrap)
             {
                 frame.IgnoreWrap = ignoreWrap;
+            }
+            if (spec.OpticalMargin is { } opticalMargin)
+            {
+                // A size in points, as InDesign's Story panel (not in the spec's unit); on the story, so every frame of a thread.
+                frame.Story.OpticalMarginSize = opticalMargin > 0 ? opticalMargin : null;
             }
         }
         if (spec.Wrap is not null || spec.WrapOffset is not null || spec.WrapSide is not null || spec.WrapInverse is not null)
@@ -128,6 +133,10 @@ public static partial class IdmlJson
         if (spec.FirstBaselineMin is < 0)
         {
             return $"firstBaselineMin {spec.FirstBaselineMin} is negative.";
+        }
+        if (spec.OpticalMargin is < 0 or > 1296)
+        {
+            return $"opticalMargin {spec.OpticalMargin} is outside 0 to 1296 pt (0 turns it off).";
         }
         return null;
     }

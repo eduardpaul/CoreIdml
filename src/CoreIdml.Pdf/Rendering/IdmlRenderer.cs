@@ -994,6 +994,7 @@ internal sealed partial class IdmlRenderer : IDisposable
                 target.Transform(CoreIdml.Matrix.Parse(graphic.Attribute("ItemTransform")?.Value));
                 if (image is not null)
                 {
+                    ClipToImagePath(graphic, target);
                     target.Transform(new CoreIdml.Matrix(right - left, 0, 0, -(bottom - top), left, bottom));
                     if (image.IsMask)
                     {

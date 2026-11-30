@@ -113,6 +113,12 @@ internal sealed record ParagraphFormatting
     /// <summary>Align to Baseline Grid (<c>GridAlignment="AlignBaseline"</c>): the paragraph's baselines snap to the frame's grid.</summary>
     public bool AlignToBaselineGrid { get; init; }
 
+    /// <summary>
+    /// Optical Margin Alignment: the story's <c>OpticalMarginSize</c> when its <c>OpticalMarginAlignment</c> is on and the
+    /// paragraph does not ignore it (<c>IgnoreOpticalMargin</c>); null otherwise. See <see cref="OpticalMargins"/>.
+    /// </summary>
+    public double? OpticalMarginSize { get; init; }
+
     /// <summary><c>GridAlignFirstLineOnly</c>: only the first line snaps; the others keep their leading from it.</summary>
     public bool GridAlignFirstLineOnly { get; init; }
 

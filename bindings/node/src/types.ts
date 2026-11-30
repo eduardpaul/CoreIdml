@@ -352,6 +352,8 @@ export interface ItemSpec {
   firstBaselineMin?: number;
   /** The frame's text ignores other items' text wrap. */
   ignoreWrap?: boolean;
+  /** Optical Margin Alignment of the frame's story: the size in pt (the type's size for the intended overhang); 0 turns it off. */
+  opticalMargin?: number;
   /** Image file of an image item. */
   path?: string;
   /** Image fit: `fill`, `fit`, `stretch`, `center` or `original`. */
@@ -485,6 +487,10 @@ export interface ItemSummary extends JsonObject {
   likelyOverset?: boolean;
   linkId?: string;
   imageUri?: string;
+  /** The placed image's clipping path: `detectEdges`, `alphaChannel`, `photoshopPath` or `userModifiedPath`; absent when clipped to its frame only. */
+  clipping?: string;
+  /** The Photoshop path a `photoshopPath` clipping uses (its name in the image file). */
+  clippingPath?: string;
   /** The object style applied to the item, when it is not a built-in one (`[None]`, `[Normal Text Frame]`, ...). */
   objectStyle?: string;
 }

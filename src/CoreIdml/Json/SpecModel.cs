@@ -597,6 +597,12 @@ public sealed class ItemSpec
     /// <summary>The frame's text ignores other items' text wrap.</summary>
     public bool? IgnoreWrap { get; set; }
 
+    /// <summary>
+    /// Optical Margin Alignment of the frame's story: the size (pt) whose overhang punctuation and letter edges take
+    /// at the frame's edges, the type's size for the intended amount; 0 turns it off.
+    /// </summary>
+    public double? OpticalMargin { get; set; }
+
     // ---- image ----
 
     /// <summary>Local path of a JPEG, PNG, TIFF or PSD file.</summary>

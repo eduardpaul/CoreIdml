@@ -785,6 +785,20 @@ internal sealed class StoryReader
 
     public RunStyle DefaultStyle() => new() { Font = fonts.Resolve("Minion Pro", "Regular") };
 
+    /// <summary>
+    /// The story's optical margin size when Optical Margin Alignment is on (<c>StoryPreference</c>, which InDesign writes
+    /// in every story) and the paragraph does not ignore it; null for text in a table cell (from memory).
+    /// </summary>
+    private static double? OpticalMarginSize(XElement range, bool ignored)
+    {
+        if (ignored || range.Ancestors("Cell").Any() || range.Ancestors("Story").FirstOrDefault()?.Element("StoryPreference") is not { } preference
+            || preference.Attribute("OpticalMarginAlignment")?.Value != "true")
+        {
+            return null;
+        }
+        return Values.Number(preference.Attribute("OpticalMarginSize")?.Value, 12) is var size and > 0 ? size : null;
+    }
+
     public ParagraphFormatting FormatOf(XElement range)
     {
         if (paragraphFormats.TryGetValue(range, out var cached))
@@ -834,6 +848,7 @@ internal sealed class StoryReader
                 Get("SingleWordJustification") ?? "FullyJustified"),
             // The other GridAlignment values (AlignEmTop, AlignEmCenter, ...) align to a CJK layout grid, not done.
             AlignToBaselineGrid = Get("GridAlignment") == "AlignBaseline",
+            OpticalMarginSize = OpticalMarginSize(range, Get("IgnoreOpticalMargin") == "true"),
             GridAlignFirstLineOnly = Get("GridAlignFirstLineOnly") == "true",
             Keeps = new KeepOptions(
                 (int)Values.Number(Get("KeepWithNext"), 0),

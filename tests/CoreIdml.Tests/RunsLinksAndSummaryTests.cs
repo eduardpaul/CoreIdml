@@ -81,6 +81,55 @@ public class RunsLinksAndSummaryTests
         Assert.Equal("No <Link> with Self=\"u-nope\" found in any spread or story.", error.Message);
     }
 
+    [Theory]
+    [InlineData("DetectEdges", "other.jpg", false)]
+    [InlineData("PhotoshopPath", "other.jpg", false)]
+    [InlineData("DetectEdges", "default.jpg", true)]
+    [InlineData("UserModifiedPath", "other.jpg", true)]
+    public void Relinking_to_another_file_drops_the_clipping_path_computed_from_the_old_one(string type, string fileName, bool kept)
+    {
+        using var document = IdmlDocument.Open(TestFiles.Article);
+        var link = Assert.Single(document.Links);
+        // As InDesign stores a computed clipping path: the settings and the path (05-image-clipping).
+        link.Graphic!.Element("Properties")!.Add(new System.Xml.Linq.XElement("ClippingPathGeometry", new System.Xml.Linq.XElement("GeometryPathType")));
+        var settings = link.Graphic.Element("ClippingPathSettings");
+        if (settings is null)
+        {
+            settings = new System.Xml.Linq.XElement("ClippingPathSettings");
+            link.Graphic.Add(settings);
+        }
+        settings.SetAttributeValue("ClippingType", type);
+
+        document.RelinkImage(link.Id, TestFiles.Nowhere(Path.Combine("moved", fileName)));
+
+        Assert.Equal(kept, link.Graphic.Element("Properties")!.Element("ClippingPathGeometry") is not null);
+        Assert.Equal(type, link.Graphic.Element("ClippingPathSettings")!.Attribute("ClippingType")!.Value);
+    }
+
+    [Theory]
+    [InlineData("None", "$ID/", null, null)]
+    [InlineData("DetectEdges", "$ID/", "detectEdges", null)]
+    [InlineData("PhotoshopPath", "Path 1", "photoshopPath", "Path 1")]
+    public void The_summary_reports_an_image_s_clipping_path(string type, string pathName, string? clipping, string? clippingPath)
+    {
+        using var document = IdmlDocument.Open(TestFiles.Article);
+        var link = Assert.Single(document.Links);
+        var settings = link.Graphic!.Element("ClippingPathSettings");
+        if (settings is null)
+        {
+            settings = new System.Xml.Linq.XElement("ClippingPathSettings");
+            link.Graphic.Add(settings);
+        }
+        settings.SetAttributeValue("ClippingType", type);
+        settings.SetAttributeValue("AppliedPathName", pathName);
+
+        var item = IdmlJson.Summarize(document).Pages!.SelectMany(page => page.Items).Single(item => item.LinkId == link.Id);
+
+        Assert.Equal((clipping, clippingPath), (item.Clipping, item.ClippingPath));
+        var json = JsonSerializer.Serialize(IdmlJson.Summarize(document), IdmlJsonContext.Default.DocumentSummary);
+        Assert.Equal(clipping is not null, json.Contains("\"clipping\":", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Summary_has_ids_links_tags_fonts_and_size_controls()
     {

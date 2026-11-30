@@ -1110,7 +1110,7 @@ public sealed class GraphicFrame : PageItem
     public void Relink(string uriOrPath)
     {
         var link = Graphic?.Element("Link") ?? throw new IdmlException($"Frame '{Id}' has no placed graphic to relink.");
-        link.SetAttributeValue("LinkResourceURI", ImageSource.ToLinkUriOrKeep(uriOrPath));
+        ImageLink.Retarget(link, ImageSource.ToLinkUriOrKeep(uriOrPath));
     }
 
     /// <summary>Removes the placed graphic, leaving an empty frame (tags bound to the graphic move to the frame).</summary>

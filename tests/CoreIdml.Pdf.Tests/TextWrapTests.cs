@@ -279,6 +279,92 @@ public sealed class TextWrapTests
         Assert.All(beside, line => Assert.True(line.Left + line.Width <= box.Left + 50 + 0.01 || line.Left >= box.Right - 0.01, $"{line.Text} at {line.Left}"));
     }
 
+    // A 20 x 20 pt image placed 100 pt square at (150, 150) whose right half is black on white, with a contour wrap of
+    // the given type (from memory: no sample wraps these contour types).
+    private static GraphicFrame HalfImage(IdmlDocument document, string contourType, string file, string? pathName = null)
+    {
+        var image = document.Pages[0].AddImage(new Rect(150, 150, 100, 100), file, ImageFit.Stretch);
+        image.Element.Add(new XElement("TextWrapPreference",
+            new XAttribute("TextWrapSide", "BothSides"),
+            new XAttribute("TextWrapMode", "Contour"),
+            new XElement("Properties", new XElement("TextWrapOffset", new XAttribute("Top", "0"), new XAttribute("Left", "0"), new XAttribute("Bottom", "0"), new XAttribute("Right", "0"))),
+            new XElement("ContourOption", new XAttribute("ContourType", contourType), new XAttribute("ContourPathName", pathName ?? "$ID/"))));
+        return image;
+    }
+
+    private static string HalfBlackPng(string directory)
+    {
+        var pixels = new byte[20 * 20 * 3];
+        for (var i = 0; i < 20 * 20; i++)
+        {
+            pixels[3 * i] = pixels[(3 * i) + 1] = pixels[(3 * i) + 2] = (byte)(i % 20 >= 10 ? 0 : 255);
+        }
+        var path = Path.Combine(TestSupport.OutputDirectory(directory), "half.png");
+        File.WriteAllBytes(path, Imaging.PngCodec.Encode(new Imaging.RasterImage(20, 20, 3, pixels)));
+        return path;
+    }
+
+    // The lines beside the image end in its left (empty) half, and none crosses the right half.
+    private static void AssertWrapsRightHalf(StoryLayout layout, Rect box)
+    {
+        var beside = layout.Lines.Where(line => line.Baseline - 12.5 < box.Bottom && line.Baseline > box.Top).ToList();
+        Assert.NotEmpty(beside);
+        Assert.Contains(beside, line => line.Left + line.Width > box.Left + 1 && line.Left + line.Width <= box.Left + 50 + 0.01);
+        Assert.All(beside, line => Assert.True(line.Left + line.Width <= box.Left + 50 + 1 || line.Left >= box.Right - 0.01, $"{line.Text} at {line.Left}"));
+    }
+
+    [Fact]
+    public void A_detect_edges_contour_wraps_the_dark_part_of_the_image()
+    {
+        var (document, frame) = Document();
+        using var _ = document;
+        var image = HalfImage(document, "DetectEdges", HalfBlackPng("text-wrap-edges"));
+
+        var (layout, _, box) = Layout(document, frame, image);
+
+        AssertWrapsRightHalf(layout, box);
+    }
+
+    [Fact]
+    public void A_same_as_clipping_contour_follows_the_image_clipping_path()
+    {
+        var (document, frame) = Document();
+        using var _ = document;
+        // A white image clipped to its right half (as InDesign stores the path): the wrap follows the path, not the frame.
+        var pixels = Enumerable.Repeat((byte)255, 20 * 20 * 3).ToArray();
+        var path = Path.Combine(TestSupport.OutputDirectory("text-wrap-same-as-clipping"), "white.png");
+        File.WriteAllBytes(path, Imaging.PngCodec.Encode(new Imaging.RasterImage(20, 20, 3, pixels)));
+        var image = HalfImage(document, "SameAsClipping", path);
+        var graphic = image.Graphic!;
+        graphic.Element("Properties")!.AddFirst(new XElement("ClippingPathGeometry", new XElement("GeometryPathType", new XAttribute("PathOpen", "false"),
+            new XElement("PathPointArray", ((string[])["10 0", "20 0", "20 20", "10 20"]).Select(point =>
+                new XElement("PathPointType", new XAttribute("Anchor", point), new XAttribute("LeftDirection", point), new XAttribute("RightDirection", point)))))));
+        graphic.Add(new XElement("ClippingPathSettings", new XAttribute("ClippingType", "DetectEdges")));
+
+        var (layout, _, box) = Layout(document, frame, image);
+
+        AssertWrapsRightHalf(layout, box);
+    }
+
+    [Fact]
+    public void A_photoshop_path_contour_wraps_the_named_path()
+    {
+        var (document, frame) = Document();
+        using var _ = document;
+        var directory = TestSupport.OutputDirectory("text-wrap-photoshop");
+        var path = Path.Combine(directory, "half.tif");
+        File.WriteAllBytes(path, ClippingPathTests.TiffWith(
+        [
+            .. ClippingPathTests.PathResource(2000, "Left", [(0, 0), (0.5, 0), (0.5, 1), (0, 1)]),
+            .. ClippingPathTests.PathResource(2001, "Right", [(0.5, 0), (1, 0), (1, 1), (0.5, 1)]),
+        ], width: 20, height: 20));
+        var image = HalfImage(document, "PhotoshopPath", path, "Right");
+
+        var (layout, _, box) = Layout(document, frame, image);
+
+        AssertWrapsRightHalf(layout, box);
+    }
+
     [Fact]
     public void Text_in_a_polygon_frame_stays_inside_it()
     {

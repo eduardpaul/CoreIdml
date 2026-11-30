@@ -283,6 +283,9 @@ By `type`:
     or `fixed`; `firstBaselineMin` the least distance (in `unit`) from the top, inside the inset (all of it with
     `fixed`: the way to put baselines exactly on a grid).
   - `ignoreWrap`: `true` lets the frame's text run under every text wrap (a caption on a wrapped photo).
+  - `opticalMargin`: Optical Margin Alignment for the frame's story (every frame of its thread): a size in points,
+    usually the type's size; quotes, periods, commas and hyphens hang past the frame's edges and letters align
+    optically, in the preview, PDF and `idml_check_fit` too. `0` turns it off.
 - **`rectangle`**, **`ellipse`**: shapes, styled with `fill` and `stroke`.
 - **`line`**: from `x`, `y` to `x2`, `y2` (default `x + width`, `y + height`). Black 1 pt unless `stroke`,
   `strokeWeight` say otherwise. `startArrow` (at `x`, `y`) and `endArrow` (at `x2`, `y2`) put InDesign's
@@ -365,7 +368,7 @@ Small fixes do not need the spec again: `idml_edit_item` moves and resizes (**in
 `fillTint`, `stroke`, `strokeWeight`, `strokeTint`, `strokeType`, `endCap`, `cornerRadius`, `opacity`, `rotateBy`,
 `objectStyle`, `gradientAngle`, `wrap`, `wrapOffset`, `wrapSide`, `wrapInverse`, and a text frame's `columns`,
 `columnGutter`, `inset`, `verticalAlign`, `autoSize`, `autoSizeFrom`, `autoSizeMinHeight`, `balanceColumns`,
-`firstBaseline`, `firstBaselineMin`, `ignoreWrap`. Put several in one `idml_batch`.
+`firstBaseline`, `firstBaselineMin`, `ignoreWrap`, `opticalMargin`. Put several in one `idml_batch`.
 
 ## Not supported
 

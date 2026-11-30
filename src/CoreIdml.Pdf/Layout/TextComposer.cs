@@ -314,6 +314,11 @@ internal sealed partial class TextComposer
         public Shaped? Unbroken;
         public int UnbrokenBefore;
         public int UnbrokenAfter;
+        // Optical Margin Alignment: how far the glyph moves out past the column's left edge when it starts a line, and
+        // past the right edge when it ends one (points, negative in; a soft hyphen's right is the hyphen it becomes),
+        // which the line's fit counts.
+        public double HangLeft;
+        public double HangRight;
     }
 
     private List<Shaped> Shape(ParagraphModel paragraph, Flow flow) => Shape(paragraph.Items, paragraph.Format, flow);
@@ -446,7 +451,42 @@ internal sealed partial class TextComposer
                 }
             }
         }
+        // Optical Margin Alignment frees (or takes) room on every line it moves: 08-para-optical-margin p2 justified
+        // breaks line 3 after "tell" instead of "me," as InDesign does, and p3's ragged lines break as InDesign's
+        // (61 of 63 lines, 97.8% of the words within 1 pt; counted for justified lines only, 50.5%).
+        if (format.OpticalMarginSize is { } opticalSize)
+        {
+            foreach (var glyph in result)
+            {
+                (glyph.HangLeft, glyph.HangRight) = Hangs(glyph, opticalSize);
+                if (glyph.Unbroken is { } unbroken)
+                {
+                    (unbroken.HangLeft, unbroken.HangRight) = Hangs(unbroken, opticalSize);
+                }
+            }
+        }
         return result;
+    }
+
+    /// <summary>
+    /// A glyph's optical margins (<see cref="OpticalMargins"/>): its first character's at the left edge, its last
+    /// character's at the right; a hyphenation point's right is a hyphen's. List markers, tabs, spaces and objects do
+    /// not move.
+    /// </summary>
+    private static (double Left, double Right) Hangs(Shaped glyph, double size)
+    {
+        if (glyph.Kind == GlyphKind.SoftHyphen)
+        {
+            return (0, OpticalMargins.Hang('-', size).Right);
+        }
+        if (glyph.Kind != GlyphKind.Normal || glyph.Marker || glyph.Text.Length == 0)
+        {
+            return (0, 0);
+        }
+        var text = glyph.Text;
+        var last = text.Length > 1 && char.IsLowSurrogate(text[^1]) && char.IsHighSurrogate(text[^2]) ? text.Length - 2 : text.Length - 1;
+        return (OpticalMargins.Hang(System.Text.Rune.TryGetRuneAt(text, 0, out var first) ? first.Value : text[0], size).Left,
+            OpticalMargins.Hang(System.Text.Rune.TryGetRuneAt(text, last, out var end) ? end.Value : text[last], size).Right);
     }
 
     private static void ApplyDesiredSpacing(Shaped glyph, JustificationSettings spacing)
@@ -1064,7 +1104,7 @@ internal sealed partial class TextComposer
 
         void Consider(int end, bool forced, bool hyphen, bool last)
         {
-            var space = hyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1])) : line.Space;
+            var space = hyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1]), glyphs[end - 1].HangRight) : line.Space;
             if (line.Tightest(space, format, justified) > available + Epsilon)
             {
                 return;
@@ -1113,7 +1153,7 @@ internal sealed partial class TextComposer
                 break;
             }
         }
-        var space = end > start && glyphs[end - 1].Kind == GlyphKind.SoftHyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1])) : line.Space;
+        var space = end > start && glyphs[end - 1].Kind == GlyphKind.SoftHyphen ? line.WithHyphen(HyphenWidth(glyphs[end - 1]), glyphs[end - 1].HangRight) : line.Space;
         return (end, line.Tightest(space, format, IsJustified(format.Justification), pastMinimum: true));
     }
 
@@ -1160,15 +1200,20 @@ internal sealed partial class TextComposer
         private double pendingLetter;
         // The space band of the last glyph: letter spacing follows it only when another glyph comes after it.
         private double lastBand;
+        // Optical Margin Alignment: how far the line's first glyph moves out at the left edge and its last glyph at the
+        // right, which the line then does not take from the column (and gives back when they move in).
+        private double hangLeft;
+        private double hangRight;
+        private bool started;
 
         public double X { get; private set; }
 
         public bool HasTab { get; private set; }
 
-        public readonly LineSpace Space => new(content, wordSpace, letterSpace);
+        public readonly LineSpace Space => new(content - hangLeft - hangRight, wordSpace, letterSpace);
 
-        /// <summary>The line ending in a hyphen <paramref name="width"/> wide.</summary>
-        public readonly LineSpace WithHyphen(double width) => new(content + width, wordSpace, letterSpace + lastBand);
+        /// <summary>The line ending in a hyphen <paramref name="width"/> wide that moves out <paramref name="hang"/> at the right edge.</summary>
+        public readonly LineSpace WithHyphen(double width, double hang = 0) => new(content + width - hangLeft - hang, wordSpace, letterSpace + lastBand);
 
         /// <summary>The tightest width <paramref name="space"/> can be set at: compressed only in justified text.</summary>
         public readonly double Tightest(LineSpace space, ParagraphFormatting format, bool justified, bool pastMinimum = false) =>
@@ -1183,12 +1228,17 @@ internal sealed partial class TextComposer
             {
                 return false;
             }
-            var space = new LineSpace(X + glyph.Advance, wordSpace + pendingWord, letterSpace + pendingLetter + lastBand);
+            var space = new LineSpace(X + glyph.Advance - (started ? hangLeft : glyph.HangLeft) - glyph.HangRight, wordSpace + pendingWord, letterSpace + pendingLetter + lastBand);
             return (HasTab || glyph.Kind == GlyphKind.Tab ? space.Width : Tightest(space, format, justified, pastMinimum)) > available + Epsilon;
         }
 
         public void Add(Shaped glyph)
         {
+            if (!started)
+            {
+                started = true;
+                hangLeft = glyph.HangLeft;
+            }
             X += glyph.Advance;
             switch (glyph.Kind)
             {
@@ -1204,6 +1254,7 @@ internal sealed partial class TextComposer
                     wordSpace += pendingWord;
                     letterSpace += pendingLetter + lastBand;
                     lastBand = glyph.Kind == GlyphKind.Normal ? glyph.Band : 0;
+                    hangRight = glyph.HangRight;
                     (pendingWord, pendingLetter) = (0, 0);
                     break;
             }
@@ -1364,6 +1415,15 @@ internal sealed partial class TextComposer
             "RightAlign" or "RightJustified" or "AwayFromBindingSide" => "right",
             _ => "left",
         };
+        // Optical Margin Alignment: the line starts where its first glyph moves out to (or in) and may reach as far as
+        // its last glyph moves out (08-para-optical-margin p1 and p2, see OpticalMargins). Centred text keeps its place
+        // (as the sample's p3 label says; from memory), and so does a line with tabs, which its stops place.
+        if (format.OpticalMarginSize is { } opticalSize && visible.Count > 0 && align != "center" && !visible.Any(glyph => glyph.Kind == GlyphKind.Tab))
+        {
+            var (hangLeft, hangRight) = (Hangs(visible[0], opticalSize).Left, Hangs(visible[^1], opticalSize).Right);
+            indent -= hangLeft;
+            available += hangLeft + hangRight;
+        }
         // Justification: word spacing, letter spacing and glyph scaling within the paragraph's limits (Justifier). A line
         // with tabs keeps its spacing (its tab stops place it). A justified line holding a single word is letter spaced
         // across, or aligned as Single Word Justification says.

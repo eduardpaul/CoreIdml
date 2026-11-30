@@ -92,6 +92,11 @@ public static partial class IdmlJson
                 LikelyOverset = likelyOverset,
                 LinkId = graphic?.LinkId,
                 ImageUri = graphic?.LinkUri,
+                Clipping = ClippingOf(graphic?.Graphic) is { } clipping ? char.ToLowerInvariant(clipping[0]) + clipping[1..] : null,
+                ClippingPath = ClippingOf(graphic?.Graphic) == "PhotoshopPath"
+                    && graphic!.Graphic!.Element("ClippingPathSettings")?.Attribute("AppliedPathName")?.Value is { Length: > 0 } pathName && pathName != "$ID/"
+                    ? pathName
+                    : null,
                 ObjectStyle = item.GetAttribute("AppliedObjectStyle") is { } objectStyle && !objectStyle.StartsWith("ObjectStyle/$ID/", StringComparison.Ordinal)
                     ? StyleCatalog.DisplayNameFromReference(objectStyle)
                     : null,
@@ -538,6 +543,10 @@ public static partial class IdmlJson
         }
         return result;
     }
+
+    /// <summary>The placed graphic's <c>ClippingType</c> when it has a clipping path (not None).</summary>
+    private static string? ClippingOf(System.Xml.Linq.XElement? graphic) =>
+        graphic?.Element("ClippingPathSettings")?.Attribute("ClippingType")?.Value is { Length: > 0 } type && type != "None" ? type : null;
 
     private static string? Truncate(string? text, int length) =>
         text is null || length == 0 ? null

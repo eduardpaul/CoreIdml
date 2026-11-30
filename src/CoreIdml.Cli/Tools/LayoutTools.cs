@@ -15,7 +15,7 @@ internal static class LayoutTools
         {
             Name = "idml_edit_item",
             Title = "Edit an item",
-            Description = "Change a page item: geometry (x, y, width, height in pt, page coordinates; omitted ones keep their value), look, text wrap (wrap, wrapOffset, wrapSide, wrapInverse), page (same position), layer, name, visibility, lock. columns, columnGutter, inset, verticalAlign, autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin, ignoreWrap: text frames only. Only rectangles, ovals and text frames resize; other items only move. A master item changes on every page showing it (coordinates on its master page); with pageIndex it is overridden on that page only (InDesign's Override: a copy on the page, the master's item hidden there) and the edit applies to the copy. Returns the new bounds.",
+            Description = "Change a page item: geometry (x, y, width, height in pt, page coordinates; omitted ones keep their value), look, text wrap (wrap, wrapOffset, wrapSide, wrapInverse), page (same position), layer, name, visibility, lock. columns, columnGutter, inset, verticalAlign, autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin, ignoreWrap, opticalMargin (the story's Optical Margin Alignment size in pt, 0 off): text frames only. Only rectangles, ovals and text frames resize; other items only move. A master item changes on every page showing it (coordinates on its master page); with pageIndex it is overridden on that page only (InDesign's Override: a copy on the page, the master's item hidden there) and the edit applies to the copy. Returns the new bounds.",
             InputSchema = Schema.Edit(ItemProperty + "," +
                 """ "x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number","exclusiveMinimum":0},"height":{"type":"number","exclusiveMinimum":0},""" +
                 """ "pageIndex":{"type":"integer","minimum":0,"description":"Move to this page. For a master item: override it on this page and edit the override"},""" +
@@ -370,7 +370,7 @@ internal static class LayoutTools
         """ "wrapSide":{"type":"string","enum":["both","left","right","towardsSpine","awayFromSpine","largest"]},"wrapInverse":{"type":"boolean"},""" +
         """ "autoSize":{"type":"string","enum":["off","height","width","heightAndWidth","proportional"]},""" +
         """ "autoSizeFrom":{"type":"string","enum":["topLeft","top","topRight","left","center","right","bottomLeft","bottom","bottomRight"]},"autoSizeMinHeight":{"type":"number","minimum":0},""" +
-        """ "balanceColumns":{"type":"boolean"},"firstBaseline":{"type":"string","enum":["ascent","capHeight","leading","xHeight","emBox","fixed"]},"firstBaselineMin":{"type":"number","minimum":0},"ignoreWrap":{"type":"boolean"}""";
+        """ "balanceColumns":{"type":"boolean"},"firstBaseline":{"type":"string","enum":["ascent","capHeight","leading","xHeight","emBox","fixed"]},"firstBaselineMin":{"type":"number","minimum":0},"ignoreWrap":{"type":"boolean"},"opticalMargin":{"type":"number","minimum":0}""";
 
     /// <summary>The look arguments of idml_edit_item (see <see cref="LookProperties"/>) applied to an item.</summary>
     internal static void ApplyLook(IdmlDocument document, PageItem item, ToolArguments args)
@@ -396,7 +396,7 @@ internal static class LayoutTools
             GradientAngle = args.OptionalDouble("gradientAngle"),
         };
         item.ApplyStyle(style);
-        var options = (string[])["wrap", "wrapOffset", "wrapSide", "wrapInverse", "autoSize", "autoSizeFrom", "autoSizeMinHeight", "balanceColumns", "firstBaseline", "firstBaselineMin", "ignoreWrap"];
+        var options = (string[])["wrap", "wrapOffset", "wrapSide", "wrapInverse", "autoSize", "autoSizeFrom", "autoSizeMinHeight", "balanceColumns", "firstBaseline", "firstBaselineMin", "ignoreWrap", "opticalMargin"];
         if (options.Any(args.Has))
         {
             Checked(() => IdmlJson.ApplyItemOptions(document, item, args.Json.GetRawText()));

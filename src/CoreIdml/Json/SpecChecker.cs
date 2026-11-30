@@ -44,7 +44,7 @@ public static partial class IdmlJson
     private static readonly string[] TextItemFields =
     [
         "text", "style", "paragraphs", "columns", "columnGutter", "inset", "verticalAlign", "continueFrom", "autoSize", "autoSizeFrom",
-        "autoSizeMinHeight", "balanceColumns", "firstBaseline", "firstBaselineMin", "ignoreWrap",
+        "autoSizeMinHeight", "balanceColumns", "firstBaseline", "firstBaselineMin", "ignoreWrap", "opticalMargin",
     ];
     private static readonly string[] TableItemFields = ["rows", "columnWidths", "headerRows", "rowHeight", "cellStyle", "headerStyle", "headerFill", "alternateFill", "cellInset"];
     private static readonly string[] ImageItemFields = ["path", "fit"];
@@ -97,6 +97,7 @@ public static partial class IdmlJson
         ["referencePoint"] = "autoSizeFrom", ["anchor"] = "autoSizeFrom", ["minHeight"] = "autoSizeMinHeight", ["minimumHeight"] = "autoSizeMinHeight",
         ["balance"] = "balanceColumns", ["verticalBalanceColumns"] = "balanceColumns", ["firstBaselineOffset"] = "firstBaseline",
         ["minimumFirstBaselineOffset"] = "firstBaselineMin", ["ignoreTextWrap"] = "ignoreWrap",
+        ["opticalMarginAlignment"] = "opticalMargin", ["opticalMarginSize"] = "opticalMargin", ["hangingPunctuation"] = "opticalMargin",
         ["appliedObjectStyle"] = "objectStyle", ["frameStyle"] = "objectStyle", ["angle"] = "gradientAngle", ["gradientFillAngle"] = "gradientAngle",
         ["stopColor"] = "color", ["gradientType"] = "type", ["colorStops"] = "stops",
         ["ruleAboveLineWeight"] = "ruleAboveWeight", ["ruleBelowLineWeight"] = "ruleBelowWeight", ["ruleAboveColour"] = "ruleAboveColor",
