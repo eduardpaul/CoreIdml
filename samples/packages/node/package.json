@@ -7,6 +7,6 @@
     "start": "node demo.mjs"
   },
   "dependencies": {
-    "@coreidml/node": "1.4.3"
+    "@coreidml/node": "1.4.4"
   }
 }
