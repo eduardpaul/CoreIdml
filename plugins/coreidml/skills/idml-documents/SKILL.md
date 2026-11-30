@@ -24,7 +24,10 @@ files safe and the results checked. Follow both.
    tools return (stories such as `u188`, items, links); never guess one.
 2. **Read before writing text**: `idml_get_story` gives the run indices for `idml_set_text` and `idml_apply_style`.
    `idml_set_text` keeps the run's formatting; `idml_replace_text` changes every story; `idml_fill` fills a template
-   by frame names, labels, tags and `{{placeholders}}`.
+   by frame names, labels, tags and `{{placeholders}}`. **Conditional text** (versions in one document: print and
+   web, a draft note): `idml_conditions` defines conditions, applies them to a run, a paragraph or every match of
+   `find`, and shows or hides them (or a condition set). Hidden text is not shown or exported but stays in the file;
+   to drop it for good, delete its condition with `deleteText: true`. Ask before deleting text.
 3. **Never overwrite the user's file.** Write to a new file next to it (`brochure.idml` -> `brochure-edited.idml`,
    or the user's name) and make later edits on that file. `inPlace: true` only when the user asked for it.
 4. **Several edits: one `idml_batch`** (all or nothing). For layout changes or anything the user did not spell out,
@@ -80,6 +83,9 @@ Common mistakes:
   fills the default one every page applies; `left`/`right` place folios on the outside edges of facing pages.
   Never copy a header onto each page. `idml_set_master` applies a master to pages; `idml_edit_item` changes a master
   item on every page, or with `pageIndex` overrides it on that page only.
+- Versions of the text (print and web, languages, notes for the editor) are conditions: declare them in the spec's
+  `conditions` and mark paragraphs or runs with `conditions`, instead of separate frames or documents; text whose
+  conditions are all hidden is kept but not shown.
 - Repeated looks (cards, captions, sidebars) belong in `objectStyles`, applied with `objectStyle` on items;
   `gradients` are swatches like colours (`fill`, `stroke`, text `color`), turned with `gradientAngle`.
 

@@ -343,12 +343,19 @@ public static partial class IdmlJson
                 }
                 continue;
             }
+            var runChanged = false;
             for (var i = 0; i < oldRuns.Count; i++)
             {
                 if (oldRuns[i].Text != newRuns[i].Text)
                 {
                     report.Changes.Add(new DiffEntry { Kind = "run-changed", Id = id, RunIndex = i, Before = oldRuns[i].Text, After = newRuns[i].Text });
+                    runChanged = true;
                 }
+            }
+            if (!runChanged && oldStory.Text != newStories[id].Text)
+            {
+                // Every run kept its text, yet the story shows other text: conditional text was hidden or shown.
+                report.Changes.Add(new DiffEntry { Kind = "shown-text-changed", Id = id, Before = Truncate(oldStory.Text, 200), After = Truncate(newStories[id].Text, 200) });
             }
         }
         var oldLinks = before.Links.GroupBy(link => link.Id).ToDictionary(group => group.Key, group => group.First().Uri, StringComparer.Ordinal);

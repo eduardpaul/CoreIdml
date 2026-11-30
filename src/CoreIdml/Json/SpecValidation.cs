@@ -161,6 +161,40 @@ public static partial class IdmlJson
             paragraphStyles.Add(paragraphStyleSpecs[i].Name);
         }
 
+        // Conditions of conditional text: declared in the spec or already in the document.
+        var conditionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var conditionSpecs = spec.Conditions ?? [];
+        for (var i = 0; i < conditionSpecs.Count; i++)
+        {
+            var path = $"conditions[{i}]";
+            var condition = conditionSpecs[i];
+            if (string.IsNullOrWhiteSpace(condition.Name))
+            {
+                Add(path, "A condition needs a name.");
+            }
+            else if (condition.Name.Any(char.IsWhiteSpace) && document.Conditions.Find(condition.Name) is null)
+            {
+                Add(path, $"Condition name '{condition.Name}' has a space: a run lists its conditions separated by spaces, so use a name without one.");
+            }
+            Choice<ConditionIndicator>(condition.Indicator, "indicator", path);
+            Choice<ConditionUnderline>(condition.UnderlineStyle, "underlineStyle", path);
+            if (condition.IndicatorColor is { } color && ConditionCatalog.NormalizeColor(color) is null)
+            {
+                Add(path, $"Unknown indicatorColor '{color}'. Use one of InDesign's UI colours: {string.Join(", ", ConditionCatalog.IndicatorColors)}.");
+            }
+            conditionNames.Add(condition.Name);
+        }
+        void Conditions(List<string>? names, string path)
+        {
+            foreach (var name in names ?? [])
+            {
+                if (!conditionNames.Contains(name) && document.Conditions.Find(name) is null)
+                {
+                    Add(path, $"conditions: no condition '{name}'. Declare it in the spec's conditions.", IdmlErrorKind.NotFound);
+                }
+            }
+        }
+
         // Text frames the spec makes before a given item, by name and label (what continueFrom looks for); frameExists
         // says whether the document has one already where the items go.
         void CheckItems(List<ItemSpec>? itemList, string ownerPath, string listName, HashSet<string> frames, Func<string, bool> frameExists)
@@ -223,11 +257,13 @@ public static partial class IdmlJson
                                 var paragraphPath = $"{path}.paragraphs[{j}]";
                                 ParagraphStyle(paragraphs[j].Style, paragraphPath);
                                 Format(paragraphs[j], paragraphPath, paragraph: true);
+                                Conditions(paragraphs[j].Conditions, paragraphPath);
                                 var runs = paragraphs[j].Runs ?? [];
                                 for (var k = 0; k < runs.Count; k++)
                                 {
                                     CharacterStyle(runs[k].Style, $"{paragraphPath}.runs[{k}]");
                                     Format(runs[k], $"{paragraphPath}.runs[{k}]", paragraph: false);
+                                    Conditions(runs[k].Conditions, $"{paragraphPath}.runs[{k}]");
                                     if (runs[k].Marker is { } marker && !IsPageNumberMarker(marker))
                                     {
                                         Add($"{paragraphPath}.runs[{k}]", MarkerError(marker));

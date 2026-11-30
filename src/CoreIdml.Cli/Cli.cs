@@ -142,6 +142,13 @@ internal static class Cli
             [new("-o", "outPath", CliType.Path), new("--links", "linkDirectories", CliType.Path, Repeatable: true), new("--fonts", "fontDirectories", CliType.Path, Repeatable: true)]),
         new("create", "idml_create", "new document from a JSON spec; warns about spec fields it ignores", [new("spec", "spec.json", CliType.JsonFile)],
             [new("-o", "outPath", CliType.Path), new("--check-fit", "checkFit", CliType.Flag), new("--fonts", "fonts", CliType.Path, Repeatable: true)]),
+        new("conditions", "idml_conditions", "conditional text: define, rename, delete, apply, remove, show, hide, defineSet, applySet, deleteSet",
+            [File, new("action", "action"), new("name", "name", Optional: true)],
+            [new("--new-name", "newName"), new("--conditions", "conditions", CliType.StringList), new("--story", "storyId"), new("--run", "runIndex", CliType.Int),
+                new("--paragraph", "paragraphIndex", CliType.Int), new("--find", "find"), new("--visible", "visible", CliType.Flag), new("--hidden", "visible", CliType.Off),
+                new("--indicator", "indicator", Help: "highlight or underline"), new("--color", "indicatorColor"), new("--underline", "underlineStyle", Help: "solid, wavy or dashed"),
+                new("--delete-text", "deleteText", CliType.Flag), new("--keep-text", "deleteText", CliType.Off),
+                new("--visible-conditions", "visibleConditions", CliType.StringList), .. EditOptions]),
     ];
 
     /// <summary>Runs the command line; returns the exit code.</summary>

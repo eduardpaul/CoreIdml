@@ -30,6 +30,35 @@ public sealed class DocumentSpec
     public List<MasterSpec>? Masters { get; set; }
 
     public List<PageSpec>? Pages { get; set; }
+
+    /// <summary>
+    /// Conditions of conditional text, defined before the pages; runs and paragraphs list theirs in
+    /// <see cref="RunSpec.Conditions"/> and <see cref="ParagraphSpec.Conditions"/>. A condition already in the document
+    /// is changed (only the fields given).
+    /// </summary>
+    public List<ConditionSpec>? Conditions { get; set; }
+}
+
+/// <summary>
+/// A condition of conditional text. Text whose conditions are all hidden is kept in the document but not shown,
+/// laid out or exported, as InDesign does.
+/// </summary>
+public sealed class ConditionSpec
+{
+    /// <summary>The condition's name; no spaces (runs list their conditions separated by spaces).</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Shown (default) or hidden.</summary>
+    public bool? Visible { get; set; }
+
+    /// <summary>How InDesign marks the text on screen (never in print): highlight or underline (default).</summary>
+    public string? Indicator { get; set; }
+
+    /// <summary>One of InDesign's UI colours (LightBlue, Red, Green, Blue, Yellow, Magenta, Cyan, Gray, ...); default the next unused.</summary>
+    public string? IndicatorColor { get; set; }
+
+    /// <summary>The underline indicator: solid, wavy (default) or dashed.</summary>
+    public string? UnderlineStyle { get; set; }
 }
 
 /// <summary>
@@ -648,6 +677,9 @@ public sealed class ParagraphSpec : TextFormatSpec
     public string? Style { get; set; }
 
     public List<RunSpec>? Runs { get; set; }
+
+    /// <summary>Conditions of conditional text on the whole paragraph, its break included (see <see cref="DocumentSpec.Conditions"/>).</summary>
+    public List<string>? Conditions { get; set; }
 }
 
 public sealed class RunSpec : TextFormatSpec
@@ -662,6 +694,9 @@ public sealed class RunSpec : TextFormatSpec
     /// prints each page's own number when the frame is on a master.
     /// </summary>
     public string? Marker { get; set; }
+
+    /// <summary>Conditions of conditional text on the run (see <see cref="DocumentSpec.Conditions"/>).</summary>
+    public List<string>? Conditions { get; set; }
 }
 
 /// <summary>Data for filling a template (see <see cref="TemplateData"/>).</summary>

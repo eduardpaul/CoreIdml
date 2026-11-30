@@ -875,6 +875,7 @@ public class CliAndMcpTests
         AssertFields(typeof(ObjectStyleSpec), spec.GetProperty("objectStyles").GetProperty("items").GetProperty("properties"));
         AssertFields(typeof(MasterSpec), spec.GetProperty("masters").GetProperty("items").GetProperty("properties"));
         AssertFields(typeof(PageSpec), spec.GetProperty("pages").GetProperty("items").GetProperty("properties"));
+        AssertFields(typeof(ConditionSpec), spec.GetProperty("conditions").GetProperty("items").GetProperty("properties"));
         AssertFields(typeof(SpacingSpec), definitions.GetProperty("spacing").GetProperty("properties"));
         AssertFields(typeof(TextFormatSpec), definitions.GetProperty("format").GetProperty("properties"));
         AssertFields(typeof(NestedStyleSpec), definitions.GetProperty("nestedStyle").GetProperty("properties"));

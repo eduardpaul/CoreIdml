@@ -31,12 +31,13 @@ undeclared colour or style, or a disallowed value (`"fit": "cover"`), is an erro
   "characterStyles": [ ... ],
   "paragraphStyles": [ ... ],
   "masters": [ ... ],
-  "pages": [ ... ]
+  "pages": [ ... ],
+  "conditions": [ ... ]
 }
 ```
 
-Applied in this order: colours, gradients, object styles, character styles, paragraph styles, masters, pages. A colour or
-style must be declared (in
+Applied in this order: colours, gradients, object styles, character styles, paragraph styles, conditions, masters,
+pages. A colour, style or condition must be declared (in
 the spec, or already in the document for `idml_apply`) before use.
 
 ## `page`: the page setup (`idml_create` only)
@@ -241,6 +242,37 @@ repeat it on each page.**
 - After creation, `idml_set_master` applies a master to pages, `idml_summarize` lists masters (section `masters`) and
   each page's `master`, and `idml_edit_item`, `idml_delete_item`, `idml_find` reach master items by id or name.
 
+## `conditions`
+
+Conditional text, as InDesign's Conditional Text panel: one document holds versions (print and web, a draft note,
+a language), and each condition is shown or hidden. Text whose conditions are **all** hidden stays in the document
+but is not shown, laid out or exported; text with one visible condition shows.
+
+```json
+"conditions": [
+  { "name": "Print", "indicator": "highlight", "indicatorColor": "Blue" },
+  { "name": "Web", "visible": false },
+  { "name": "Draft", "visible": false, "indicator": "underline", "underlineStyle": "wavy" }
+],
+"pages": [ { "items": [ { "type": "text", "x": 15, "y": 15, "width": 180, "height": 60, "paragraphs": [
+  { "runs": [ { "text": "Order " }, { "text": "by phone", "conditions": [ "Print" ] }, { "text": " " },
+              { "text": "on our website", "conditions": [ "Web" ] }, { "text": " today." } ] },
+  { "text": "Check the prices before printing.", "conditions": [ "Draft" ] } ] } ] } ]
+```
+
+- `name`: no spaces (InDesign lists a run's conditions separated by spaces). A condition the document has already is
+  changed: only the fields given.
+- `visible`: default `true`. `indicator` (`highlight` or `underline`, default `underline`), `indicatorColor` (a UI
+  colour: `LightBlue`, `Red`, `Green`, `Blue`, `Yellow`, `Magenta`, `Cyan`, `Gray`, `Orange`, ...; default the next
+  unused) and `underlineStyle` (`solid`, `wavy`, `dashed`) only mark the text on screen in InDesign; they never print.
+- A run's `conditions` cover its own text. A paragraph's `conditions` cover the whole paragraph with its break: hidden,
+  it leaves no empty line.
+- The text around a hidden span is not changed: put the spaces in unconditional runs, as above (both spaces stay when
+  the span is hidden, as in InDesign).
+- After creation, `idml_conditions` applies and removes conditions, shows and hides them, renames and deletes them and
+  manages condition sets; `idml_get_story` marks hidden runs `hidden: true`, `idml_summarize` lists the conditions
+  (section `conditions`).
+
 ## `pages`
 
 `{ "items": [ ... ] }` is one page. `idml_create` makes one page per entry without `index` (at least one);
@@ -276,7 +308,8 @@ By `type`:
   - `text`: plain text; `"\n"` starts a new paragraph. `style`: the paragraph style for it.
   - `paragraphs`: mixed formatting, after `text`. Each has `text`, `style` (paragraph style), format fields and
     `runs`; each run has `text`, `style` (a **character** style) and character format fields, or `marker`:
-    `"pageNumber"` for the page number (see [`masters`](#masters)).
+    `"pageNumber"` for the page number (see [`masters`](#masters)). Paragraphs and runs take `conditions` (see
+    [`conditions`](#conditions)).
   - `columns`, `columnGutter`, `inset` (a margins object), `verticalAlign` (`top`, `center`, `bottom`, `justify`).
   - `continueFrom`: `name` of an earlier text frame whose story continues here (threaded); no text of its own.
   - `autoSize`: the frame grows or shrinks to its text: `height` (down from its top: captions, boxes whose text
@@ -378,6 +411,7 @@ Small fixes do not need the spec again: `idml_edit_item` moves and resizes (**in
 
 ## Not supported
 
-Polygons and free paths, effects other than opacity. On masters: primary text frames, one-page masters in a facing
+Polygons and free paths, effects other than opacity. Condition sets in the spec (`idml_conditions` defines and
+applies them). On masters: primary text frames, one-page masters in a facing
 document, Hide Master Items per spread (`idml_set_master` does it), master items overridden on a page (only through
 the library's `Page.OverrideMasterItem`).

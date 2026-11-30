@@ -377,7 +377,8 @@ public sealed class DiffEntry
 {
     /// <summary>
     /// story-added, story-removed, run-changed, runs-restructured, link-changed, link-added, link-removed, page-count,
-    /// item-added, item-removed, item-geometry (page-relative bounds), item-changed (the item's changed settings, as name=value).
+    /// item-added, item-removed, item-geometry (page-relative bounds), item-changed (the item's changed settings, as name=value),
+    /// shown-text-changed (conditional text hidden or shown: the story's shown text before and after).
     /// </summary>
     public string Kind { get; set; } = string.Empty;
 

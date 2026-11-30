@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml.Linq;
 using CoreIdml.Dom;
 
 namespace CoreIdml.Json;
@@ -219,6 +220,16 @@ public static partial class IdmlJson
             var basedOn = style.BasedOn is { } baseName ? RequireParagraphStyle(document, baseName) : null;
             document.Styles.AddParagraphStyle(style.Name, ToParagraphFormat(document, style), basedOn);
         }
+        foreach (var condition in spec.Conditions ?? [])
+        {
+            document.Conditions.Define(condition.Name, new ConditionOptions
+            {
+                Visible = condition.Visible,
+                Indicator = condition.Indicator is { } indicator ? ParseChoice<ConditionIndicator>(indicator, "indicator") : null,
+                IndicatorColor = condition.IndicatorColor,
+                Underline = condition.UnderlineStyle is { } underline ? ParseChoice<ConditionUnderline>(underline, "underlineStyle") : null,
+            });
+        }
 
         var masterPlans = RenderMasters(document, spec, reuseExistingPages, unit);
 
@@ -423,6 +434,10 @@ public static partial class IdmlJson
             var style = item.Style is { } styleName ? RequireParagraphStyle(document, styleName) : null;
             story.AddParagraph(text, style);
         }
+        // Conditional runs (their own text, not the break a later paragraph adds after them) and paragraphs (with
+        // their break, there once the next paragraph is added), applied when the text is complete.
+        var conditional = new List<(XElement First, XElement Last, IReadOnlyList<string> Conditions)>();
+        var conditionalParagraphs = new List<(XElement Range, IReadOnlyList<string> Conditions)>();
         foreach (var paragraphSpec in item.Paragraphs ?? [])
         {
             var style = paragraphSpec.Style is { } styleName ? RequireParagraphStyle(document, styleName) : null;
@@ -443,8 +458,34 @@ public static partial class IdmlJson
                 {
                     paragraph.AddText(run.Text, characterStyle, ToCharacterFormatOrNull(document, run));
                 }
+                if (run.Conditions is { Count: > 0 } runConditions && TextEnds(paragraph.Element.Elements("CharacterStyleRange").Last()) is { } runText)
+                {
+                    conditional.Add((runText.First, runText.Last, runConditions));
+                }
+            }
+            if (paragraphSpec.Conditions is { Count: > 0 } paragraphConditions)
+            {
+                conditionalParagraphs.Add((paragraph.Element, paragraphConditions));
             }
         }
+        foreach (var (range, conditions) in conditionalParagraphs)
+        {
+            if (TextEnds(range) is { } paragraphText)
+            {
+                conditional.Add((paragraphText.First, paragraphText.Last, conditions));
+            }
+        }
+        if (conditional.Count > 0)
+        {
+            StoryConditions.ApplyConditions(story, conditional);
+        }
+    }
+
+    /// <summary>The first and last Content or Br in <paramref name="element"/>, or null when it holds no text.</summary>
+    private static (XElement First, XElement Last)? TextEnds(XElement element)
+    {
+        var text = element.Descendants().Where(child => child.Name.LocalName is "Content" or "Br").ToList();
+        return text.Count == 0 ? null : (text[0], text[^1]);
     }
 
     // ---- conversions ------------------------------------------------------------------------------

@@ -4,7 +4,8 @@ namespace CoreIdml.Json;
 
 public static partial class IdmlJson
 {
-    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "masters", "pages"];
+    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "masters", "pages", "conditions"];
+    private static readonly string[] ConditionFields = ["name", "visible", "indicator", "indicatorColor", "underlineStyle"];
     private static readonly string[] MasterFields = ["name", "basedOn", "margins", "items", "left", "right"];
     private static readonly string[] GradientFields = ["name", "type", "stops"];
     private static readonly string[] GradientStopFields = ["color", "location", "midpoint"];
@@ -107,6 +108,7 @@ public static partial class IdmlJson
         ["appliedMaster"] = "master", ["masterPage"] = "master", ["parentPage"] = "master", ["masterName"] = "master",
         ["pageNumber"] = "marker", ["pageNumberMarker"] = "marker", ["special"] = "marker", ["leftItems"] = "left", ["rightItems"] = "right",
         ["leftPage"] = "left", ["rightPage"] = "right", ["verso"] = "left", ["recto"] = "right",
+        ["appliedConditions"] = "conditions", ["condition"] = "conditions",
     };
 
     /// <summary>
@@ -140,6 +142,7 @@ public static partial class IdmlJson
             }
         }
         ForEach(root, "colors", warnings, (color, path) => CheckFields(color, path, ColorFields, warnings));
+        ForEach(root, "conditions", warnings, (condition, path) => CheckFields(condition, path, ConditionFields, warnings));
         ForEach(root, "gradients", warnings, (gradient, path) =>
         {
             CheckFields(gradient, path, GradientFields, warnings);
@@ -199,14 +202,14 @@ public static partial class IdmlJson
         }
         ForEach(item, "paragraphs", warnings, (paragraph, paragraphPath) =>
         {
-            CheckFields(paragraph, paragraphPath, ["text", "style", "runs", .. CharacterFormatFields, .. ParagraphOnlyFields], warnings);
+            CheckFields(paragraph, paragraphPath, ["text", "style", "runs", "conditions", .. CharacterFormatFields, .. ParagraphOnlyFields], warnings);
             CheckTabs(paragraph, paragraphPath, warnings);
             CheckCharacterStyleLists(paragraph, paragraphPath, warnings);
             CheckSpacing(paragraph, paragraphPath, warnings, "borderOffset");
             CheckSpacing(paragraph, paragraphPath, warnings, "shadingOffset");
             ForEach(paragraph, "runs", warnings, (run, runPath) =>
             {
-                CheckFields(run, runPath, ["text", "style", "marker", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)");
+                CheckFields(run, runPath, ["text", "style", "marker", "conditions", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)");
                 if (Property(run, "marker") is not null && Property(run, "text") is { ValueKind: JsonValueKind.String } text && text.GetString()!.Length > 0)
                 {
                     warnings.Add($"{runPath}: a run with marker prints the marker; its text is ignored (put the text in a run of its own).");

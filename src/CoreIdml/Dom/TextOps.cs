@@ -278,7 +278,7 @@ internal static class TextOps
     }
 
     /// <summary>The Content elements of each paragraph in the scope (nested scopes excluded).</summary>
-    private static IEnumerable<List<XElement>> Paragraphs(XElement scope)
+    internal static IEnumerable<List<XElement>> Paragraphs(XElement scope)
     {
         var current = new List<XElement>();
         foreach (var element in WalkScope(scope))

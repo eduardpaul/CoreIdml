@@ -69,6 +69,7 @@ internal static class ToolCatalog
         .. PdfTools.Definitions,
         .. FileTools.Definitions,
         BatchTool.Definition,
+        ConditionTools.Definition,
     ];
 
     private static readonly Dictionary<string, ToolDefinition> ByName = All.ToDictionary(tool => tool.Name, StringComparer.Ordinal);

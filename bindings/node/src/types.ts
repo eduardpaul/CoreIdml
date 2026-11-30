@@ -273,6 +273,8 @@ export interface RunSpec extends TextFormat {
   style?: string;
   /** Instead of text: `pageNumber`, the page number (each page's own on a master). */
   marker?: 'pageNumber';
+  /** Conditional text: conditions of {@link DocumentSpec.conditions} (or the document) on this run. */
+  conditions?: string[];
 }
 
 export interface ParagraphSpec extends TextFormat {
@@ -280,6 +282,8 @@ export interface ParagraphSpec extends TextFormat {
   /** Paragraph style. */
   style?: string;
   runs?: RunSpec[];
+  /** Conditional text: conditions on the whole paragraph, its break included. */
+  conditions?: string[];
 }
 
 /** One item on a page: a text frame, an image, a table or a shape (`type`). Positions are in the spec's unit. */
@@ -417,7 +421,26 @@ export interface DocumentSpec {
   /** Master pages, built after the styles and before the pages. */
   masters?: MasterSpec[];
   pages?: PageSpec[];
+  /** Conditions of conditional text, used by paragraphs' and runs' `conditions`. */
+  conditions?: ConditionSpec[];
   [field: string]: unknown;
+}
+
+/**
+ * A condition of conditional text. Text whose conditions are all hidden is kept in the document but not shown, laid
+ * out or exported, as in InDesign. A condition the document has already is changed (only the fields given).
+ */
+export interface ConditionSpec {
+  /** No spaces: a run lists its conditions separated by spaces. */
+  name: string;
+  /** Default true. */
+  visible?: boolean;
+  /** How InDesign marks the text on screen (never in print). Default `underline`. */
+  indicator?: 'highlight' | 'underline';
+  /** One of InDesign's UI colours: `LightBlue`, `Red`, `Green`, `Blue`, `Gray`, ... Default the next unused. */
+  indicatorColor?: string;
+  /** Default `wavy`. */
+  underlineStyle?: 'solid' | 'wavy' | 'dashed';
 }
 
 // ---- Filling and editing -----------------------------------------------------------------------------------------
@@ -666,7 +689,7 @@ export interface ValidationReport extends JsonObject {
 }
 
 export interface DiffChange extends JsonObject {
-  /** `story-added`, `story-removed`, `run-changed`, `runs-restructured`, `link-changed`, `link-added`, `link-removed`, `page-count`, `item-added`, `item-removed`, `item-geometry` (page-relative bounds), `item-changed` (changed settings as name=value). */
+  /** `story-added`, `story-removed`, `run-changed`, `runs-restructured`, `link-changed`, `link-added`, `link-removed`, `page-count`, `item-added`, `item-removed`, `item-geometry` (page-relative bounds), `item-changed` (changed settings as name=value), `shown-text-changed` (conditional text hidden or shown: the story's shown text before and after). */
   kind: string;
   id?: string;
   runIndex?: number;

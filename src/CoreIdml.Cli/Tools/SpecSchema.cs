@@ -52,6 +52,10 @@ internal static class SpecSchema
             "verticalAlign":{"type":"string","enum":["top","center","bottom","justify"]}}}},
           "characterStyles":{"type":"array","items":{"$ref":"#/$defs/style"}},
           "paragraphStyles":{"type":"array","items":{"$ref":"#/$defs/style"}},
+          "conditions":{"type":"array","description":"Conditional text conditions, used by paragraphs[].conditions and runs[].conditions. Text whose conditions are all hidden is kept but not shown or exported","items":{"type":"object","required":["name"],"properties":{
+            "name":{"type":"string","description":"No spaces"},"visible":{"type":"boolean","description":"Default true"},
+            "indicator":{"type":"string","enum":["highlight","underline"],"description":"On screen only"},"indicatorColor":{"type":"string","description":"UI colour: LightBlue, Red, Green, Blue, Gray, ..."},
+            "underlineStyle":{"type":"string","enum":["solid","wavy","dashed"]}}}},
           "masters":{"type":"array","description":"Master pages: headers, rules, folios drawn once and shown on every page applying them. Built after styles, before pages. A master fills the document's master of the same name or prefix (renaming it); a name without a prefix gets the next free letter, and in idml_create the first one fills the default A-Master, which every page applies","items":{"type":"object","required":["name"],"properties":{
             "name":{"type":"string","description":"Prefix-Name, e.g. B-Chapter (prefix 1-4 characters), or a name alone"},
             "basedOn":{"type":"string","description":"Master declared before (or in the document) whose items show behind this one's"},
@@ -162,7 +166,9 @@ internal static class SpecSchema
           "style":{"type":"string","description":"text: paragraph style"},
           "paragraphs":{"type":"array","description":"text: after text","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{
             "text":{"type":"string"},"style":{"type":"string","description":"Paragraph style"},
-            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"},"marker":{"type":"string","enum":["pageNumber"],"description":"Instead of text: the page number, each page's own on a master"}}}}}}},
+            "conditions":{"type":"array","items":{"type":"string"},"description":"Conditional text: the whole paragraph with its break"},
+            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"},"marker":{"type":"string","enum":["pageNumber"],"description":"Instead of text: the page number, each page's own on a master"},
+              "conditions":{"type":"array","items":{"type":"string"},"description":"Conditional text"}}}}}}},
           "columns":{"type":"integer","minimum":1,"description":"text"},"columnGutter":{"type":"number","description":"text"},
           "inset":{"$ref":"#/$defs/spacing","description":"text"},
           "verticalAlign":{"type":"string","enum":["top","center","bottom","justify"],"description":"text"},

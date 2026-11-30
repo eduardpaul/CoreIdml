@@ -154,7 +154,7 @@ public static class StoryStyling
     /// Moves everything after <paramref name="node"/> inside <paramref name="top"/> into a copy of <paramref name="top"/>
     /// placed right after it (each element in between is copied too, with its attributes and properties).
     /// </summary>
-    private static void SplitAfter(XElement node, XElement top, Story story)
+    internal static void SplitAfter(XElement node, XElement top, Story story)
     {
         if (!FollowedWithin(node, top))
         {

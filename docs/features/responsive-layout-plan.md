@@ -200,8 +200,8 @@ Record the exact XML, especially for Flex, snapshots and linked stories, in this
    writes the text whose conditions are all hidden) is used by `StoryReader` (composer and PDF), `TextFit`,
    `TextOps.GetText` / summaries, `Fill` and `ReplaceText`, which leave hidden text alone; `idml_get_story` marks
    hidden runs. Checked against `11-long-conditional-text` (see the feature matrix row). Not done: an option to
-   include hidden text, reporting matches in hidden text separately, and re-hiding text when `Condition@Visible`
-   changes (phase 2's `Conditions` API must move text in and out of `HiddenText`).
+   include hidden text, reporting matches in hidden text separately. Re-hiding text when visibility changes is done
+   by phase 2's `Conditions` API (roadmap #6).
 2. **Flex containers:** once phase 0 gives the element name, make it a page item kind that holds items (a `Group`
    subclass `FlexContainer`), so its children are found, filled and drawn at their stored positions. Until then,
    `IdmlValidator` warns on any unknown element under a spread that contains page items, so a user learns about the
@@ -220,7 +220,7 @@ Record the exact XML, especially for Flex, snapshots and linked stories, in this
 | `TextFrame.AutoSize` (`Type`, `ReferencePoint`, minimums, `NoLineBreaks`), `TextFrame.FlexibleColumns` (`MaxColumnWidth`) | `TextFramePreference` |
 | `GraphicFrame.Fitting` (`AutoFit`, fitting on empty frame, crop) | `FrameFittingOption` |
 | `IdmlDocument.AlternateLayouts` (name, pages, size); `Page.AlternateLayout` | sections; linked stories read only until phase 0 shows the format |
-| `IdmlDocument.Conditions` (`Add`, `Find`, `Visible`, indicator), `ConditionSets` (`Add`, `Set`, `Activate`), `Story.ApplyCondition(range, condition)` / `RemoveCondition` | applying to a range splits runs: reuse the run splitting in `StoryStyling` |
+| ~~`IdmlDocument.Conditions` (`Add`, `Find`, `Visible`, indicator), `ConditionSets` (`Add`, `Set`, `Activate`), `Story.ApplyCondition(range, condition)` / `RemoveCondition`~~ | done (roadmap #6): `ConditionCatalog` (`Define`, `Rename`, `Delete`, `SetVisible`, `DefineSet`, `ApplySet`, `DeleteSet`), `Story.ApplyConditions`/`RemoveConditions`, moving text in and out of `HiddenText` as InDesign does; spec `conditions`, tool `idml_conditions` |
 | `FlexContainer` (`Direction`, `Wrap`, `JustifyContent`, `AlignItems`, `AlignContent`, `Padding`, `Gap`, `WidthMode`, `HeightMode`, `Children`, `Insert`/`Move`) | after phase 0; read first, write second |
 | JSON spec and summary: `layoutRule`, `constraints`, `autoSize`, `conditions`, `appliedConditions`, `flex` | so every binding gets them through `DocumentApply` and `DocumentSummary` |
 

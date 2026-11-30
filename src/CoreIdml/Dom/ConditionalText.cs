@@ -14,7 +14,8 @@ namespace CoreIdml.Dom;
 /// <c>reference.pdf</c> and present in <c>reference-allvisible.pdf</c>. The text around it is untouched, so the spaces
 /// on either side of a hidden span both stay (p1, p2: a double space). Every run of the sample whose conditions are
 /// all hidden is in a <c>HiddenText</c>, and no other run is, so CoreIdml takes the <c>HiddenText</c> element as the
-/// statement of what is hidden. Changing <c>Condition@Visible</c> alone does not move text in or out of it.
+/// statement of what is hidden. Changing <c>Condition@Visible</c> alone does not move text in or out of it;
+/// <see cref="ConditionCatalog.SetVisible"/> changes both, as InDesign does (see <see cref="ConditionalTextEditing"/>).
 /// </para>
 /// </summary>
 internal static class ConditionalText

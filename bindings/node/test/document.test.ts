@@ -221,6 +221,23 @@ describe('creating and editing', () => {
     assert.equal(masters[0]!.pages[1]!.items[0]!.name, 'Folio');
   });
 
+  test('conditions: a spec hides a run and a paragraph; the story and summary follow', () => {
+    using doc = idml.create({
+      conditions: [{ name: 'Print', indicator: 'highlight', indicatorColor: 'Blue' }, { name: 'Draft', visible: false }],
+      pages: [{ items: [{ type: 'text', x: 36, y: 36, width: 300, height: 120, paragraphs: [
+        { runs: [{ text: 'Shown ' }, { text: 'draft words', conditions: ['Draft'] }, { text: ' ' }, { text: 'printed', conditions: ['Print'] }] },
+        { text: 'A draft paragraph.', conditions: ['Draft'] },
+        { text: 'Last.' },
+      ] }] }],
+    });
+    const summary = doc.summary({ sections: ['stories', 'conditions'] });
+    assert.deepEqual(summary.conditions!.map((condition) => [condition.name, condition.visible]), [['Draft', false], ['Print', true]]);
+    const story = doc.story(summary.stories![0]!.id);
+    assert.equal(story.text, 'Shown  printed\nLast.');
+    const draft = story.runs!.find((run) => run.text === 'draft words')!;
+    assert.deepEqual([draft.conditions, draft.hidden], [['Draft'], true]);
+  });
+
   test('a bytes round trip keeps the package byte for byte', () => {
     const original = new Uint8Array(readFileSync(article));
     using doc = idml.open(original);
