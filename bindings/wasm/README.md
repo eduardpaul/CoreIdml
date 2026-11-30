@@ -182,7 +182,7 @@ defaults are in the [document spec reference](https://github.com/eduardpaul/Core
 ```js
 const report = doc.fill({
   text: { name: 'Ana Pérez', course: 'Typography' },   // frame names, script labels, XML tags, {{placeholders}}
-  images: { photo: '/photos/ana.jpg' },                 // a JPEG or PNG in the engine's file system
+  images: { photo: '/photos/ana.jpg' },                 // a JPEG, PNG, TIFF or PSD in the engine's file system
 });
 // { filled: { name: 1, course: 1, photo: 1 }, missing: [] }
 

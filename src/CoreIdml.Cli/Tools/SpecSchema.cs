@@ -164,7 +164,7 @@ internal static class SpecSchema
           "firstBaseline":{"type":"string","enum":["ascent","capHeight","leading","xHeight","emBox","fixed"],"description":"text: where the first baseline goes; default ascent"},
           "firstBaselineMin":{"type":"number","minimum":0,"description":"text: least distance from the top (inside the inset) to the first baseline; all of it with fixed"},
           "ignoreWrap":{"type":"boolean","description":"text: ignore other items' text wrap"},
-          "path":{"type":"string","description":"image: absolute JPEG/PNG path (linked)"},
+          "path":{"type":"string","description":"image: absolute JPEG/PNG/TIFF/PSD path, or PDF/.ai (first page placed) (linked)"},
           "fit":{"type":"string","enum":["fill","fit","stretch","center","original"],"description":"image: default fill (crops)"},
           "rows":{"type":"array","items":{"type":"array","items":{"type":"string"}},"description":"table: cell texts"},
           "columnWidths":{"type":"array","items":{"type":"number"},"description":"table"},

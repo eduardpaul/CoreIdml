@@ -37,7 +37,8 @@ public sealed class ImageLink : IdmlNode
 
     /// <summary>
     /// Points the link at another file (URI or local path). With <paramref name="refit"/> and a readable local
-    /// JPEG/PNG, the image is re-measured and fitted; otherwise position and scale are kept.
+    /// JPEG/PNG/TIFF/PSD (or PDF, PDF-compatible .ai: its first page), the file is re-measured and fitted; otherwise
+    /// position and scale are kept.
     /// </summary>
     public void Relink(string uriOrPath, ImageFit? refit = null)
     {
@@ -46,7 +47,7 @@ public sealed class ImageLink : IdmlNode
             var path = uriOrPath.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ? null : uriOrPath;
             if (path is not null && File.Exists(path))
             {
-                frame.PlaceImage(ImageSource.FromFile(path), fit);
+                frame.PlaceFile(path, fit);
                 return;
             }
         }

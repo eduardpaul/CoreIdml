@@ -23,6 +23,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     private readonly List<int> pageObjects = [];
     private readonly Dictionary<string, FontResource> fonts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ImageResource?> images = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> imageErrors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> graphicStates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> graphicStateObjects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormResource?> forms = new(StringComparer.Ordinal);
@@ -144,7 +145,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
 
     /// <summary>
     /// Starts decoding and compressing the PNG images at <paramref name="paths"/> on the thread pool, so pages can be
-    /// composed meanwhile and several large images use several cores. <see cref="Image"/> still writes every image
+    /// composed meanwhile and several large images use several cores. <see cref="Image(string)"/> still writes every image
     /// when it is first drawn, in drawing order, so the PDF is the same as without prefetching.
     /// </summary>
     public void PrefetchPngs(IEnumerable<string> paths)
@@ -179,7 +180,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
 
     /// <summary>
     /// Whether images are prepared on the thread pool. Not on WebAssembly (browser, WASI), whose builds run on one
-    /// thread: there a queued pool task never runs while <see cref="Image"/> waits for it (the export hung).
+    /// thread: there a queued pool task never runs while <see cref="Image(string)"/> waits for it (the export hung).
     /// </summary>
     private static bool UseThreadPool { get; } = !OperatingSystem.IsBrowser() && !OperatingSystem.IsWasi();
 
@@ -197,7 +198,10 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         return task.GetAwaiter().GetResult();
     }
 
-    /// <summary>An image XObject for a JPEG or PNG file (null when it cannot be read). Written once per path.</summary>
+    /// <summary>
+    /// An image XObject for a JPEG, PNG, TIFF or PSD file (null when it cannot be read). Written once per path. A 1-bit
+    /// image is a stencil mask (<see cref="ImageResource.IsMask"/>): the caller paints it in the swatch applied to it.
+    /// </summary>
     public ImageResource? Image(string path)
     {
         if (images.TryGetValue(path, out var cached))
@@ -227,13 +231,24 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             resource = null;
+            imageErrors[path] = exception.Message;
         }
         images[path] = resource;
+        if (resource?.Warning is { } warning)
+        {
+            imageWarnings[path] = $"Placed image {Path.GetFileName(path)}: {warning}.";
+        }
         return resource;
     }
 
-    /// <summary>A prefetched PNG encoded, or the error decoding it; null when the file is not a PNG.</summary>
-    private static PreparedImage? Prefetch(ReadOnlySpan<byte> data) => PngCodec.IsPng(data) ? PreparePng(data, limit: null) : null;
+    /// <summary>Why <see cref="Image(string)"/> returned null for <paramref name="path"/> (unreadable or undecodable), if it did.</summary>
+    public string? ImageError(string path) => imageErrors.GetValueOrDefault(path);
+
+    /// <summary>A prefetched PNG, TIFF or PSD encoded, or the error decoding it; null for other files (JPEGs are written as they are).</summary>
+    private static PreparedImage? Prefetch(ReadOnlySpan<byte> data) =>
+        PngCodec.IsPng(data) ? PreparePng(data, limit: null)
+        : IsDecodedFormat(data) ? PrepareDecoded(data, limit: null)
+        : null;
 
     /// <summary>
     /// An image downsampled to <paramref name="limit"/> when it is more than 10% larger (PNGs are always encoded, as
@@ -245,6 +260,10 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         if (PngCodec.IsPng(data))
         {
             return PreparePng(data, limit);
+        }
+        if (IsDecodedFormat(data))
+        {
+            return PrepareDecoded(data, limit);
         }
         if (data.Length <= 3 || data[0] != 0xFF || data[1] != 0xD8
             || JpegInfo.Read(data) is not { Components: 1 or 3, BitsPerComponent: 8 } info
@@ -338,21 +357,25 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
             var decode = info.Components == 4 && info.AdobeMarker ? " /Decode [1 0 1 0 1 0 1 0]" : string.Empty;
             var number = writer.Reserve();
             writer.WriteStream(number, $"/Type /XObject /Subtype /Image /Width {info.Width} /Height {info.Height} /ColorSpace {colorSpace} /BitsPerComponent {info.BitsPerComponent}{decode}", data, compress: false, filter: "/DCTDecode");
-            return new ImageResource(name, number, info.Width, info.Height);
+            return new ImageResource(name, number, info.Width, info.Height) { IsGray = info.Components == 1 };
         }
         if (PngCodec.IsPng(data))
         {
             var png = EncodePng(data);
             return WritePng(writer.Reserve(), png, name);
         }
-        throw new InvalidDataException("Only JPEG and PNG images are supported.");
+        if (IsDecodedFormat(data))
+        {
+            return WritePng(writer.Reserve(), EncodeDecoded(DecodeFormat(data)), name);
+        }
+        throw new InvalidDataException("Only JPEG, PNG, TIFF and PSD images are supported.");
     }
 
     /// <summary>Decodes a PNG and compresses its colour samples and, unless fully opaque, its alpha (thread-safe).</summary>
-    private static EncodedPng EncodePng(ReadOnlySpan<byte> data) => EncodeRaster(PngCodec.Decode(data));
+    private static EncodedRaster EncodePng(ReadOnlySpan<byte> data) => EncodeRaster(PngCodec.Decode(data));
 
     /// <summary>Compresses decoded samples: colour, and alpha unless fully opaque.</summary>
-    private static EncodedPng EncodeRaster(RasterImage raster)
+    private static EncodedRaster EncodeRaster(RasterImage raster)
     {
         var color = raster.Channels is 1 or 2 ? 1 : 3;
         var hasAlpha = raster.Channels is 2 or 4;
@@ -376,10 +399,11 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         }
         // Alpha first: it was always compressed (and written) before the colour samples.
         var mask = alpha is not null && !opaque ? Compress(alpha) : null;
-        return new EncodedPng(raster.Width, raster.Height, color == 1 ? "/DeviceGray" : "/DeviceRGB", Compress(pixels), mask);
+        return new EncodedRaster(raster.Width, raster.Height, color == 1 ? "/DeviceGray" : "/DeviceRGB", Compress(pixels), mask);
     }
 
-    private ImageResource WritePng(int number, EncodedPng png, string name)
+    /// <summary>Writes encoded samples (and their soft mask); a raster without a colour space is a 1-bit stencil mask.</summary>
+    private ImageResource WritePng(int number, EncodedRaster png, string name)
     {
         using var pixels = png.Pixels;
         using var alpha = png.Alpha;
@@ -390,8 +414,14 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
             writer.WriteCompressedStream(mask, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ColorSpace /DeviceGray /BitsPerComponent 8", alpha);
             smask = " /SMask " + Ref(mask);
         }
+        if (png.ColorSpace is null)
+        {
+            // As InDesign writes a 1-bit image (05-image-formats p3): /ImageMask with /Decode [0 1], 0 = paint.
+            writer.WriteCompressedStream(number, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ImageMask true /BitsPerComponent 1 /Decode [0 1]", pixels);
+            return new ImageResource(name, number, png.Width, png.Height) { IsMask = true, Warning = png.Warning };
+        }
         writer.WriteCompressedStream(number, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ColorSpace {png.ColorSpace} /BitsPerComponent 8{smask}", pixels);
-        return new ImageResource(name, number, png.Width, png.Height);
+        return new ImageResource(name, number, png.Width, png.Height) { IsGray = png.ColorSpace == "/DeviceGray", Warning = png.Warning };
     }
 
     private ImageResource WriteJpeg(int number, EncodedJpeg jpeg, string name)
@@ -400,8 +430,15 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         return new ImageResource(name, number, jpeg.Width, jpeg.Height);
     }
 
-    /// <summary>A PNG ready to write: its size, colour space and compressed samples.</summary>
-    private sealed record EncodedPng(int Width, int Height, string ColorSpace, MemoryStream Pixels, MemoryStream? Alpha);
+    /// <summary>
+    /// Decoded samples ready to write (a PNG, TIFF or PSD): size, colour space (a PDF name or array; null for a 1-bit
+    /// stencil mask), compressed 8-bit samples (packed bits for a mask) and the compressed alpha, if any.
+    /// </summary>
+    private sealed record EncodedRaster(int Width, int Height, string? ColorSpace, MemoryStream Pixels, MemoryStream? Alpha)
+    {
+        /// <summary>What the decoder reported about the image, passed on as an export warning.</summary>
+        public string? Warning { get; init; }
+    }
 
     /// <summary>A re-encoded (downsampled) JPEG: its size, gray or RGB, and the file.</summary>
     private sealed record EncodedJpeg(int Width, int Height, int Channels, byte[] Data);
@@ -410,7 +447,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     /// An image prepared on the thread pool (a PNG or a downsampled JPEG, with the source's pixel size), or the error
     /// preparing it.
     /// </summary>
-    private sealed record PreparedImage(EncodedPng? Png, EncodedJpeg? Jpeg, int SourceWidth, int SourceHeight, ExceptionDispatchInfo? Error);
+    private sealed record PreparedImage(EncodedRaster? Png, EncodedJpeg? Jpeg, int SourceWidth, int SourceHeight, ExceptionDispatchInfo? Error);
 
     public void Finish(string? title)
     {
@@ -649,7 +686,17 @@ internal sealed class FontResource(FontFace face, string name, int objectNumber)
     }
 }
 
-internal sealed record ImageResource(string Name, int ObjectNumber, int Width, int Height);
+internal sealed record ImageResource(string Name, int ObjectNumber, int Width, int Height)
+{
+    /// <summary>A 1-bit stencil (<c>/ImageMask</c>): drawn in the current fill colour.</summary>
+    public bool IsMask { get; init; }
+
+    /// <summary>Greyscale samples (<c>/DeviceGray</c>), which a swatch applied to the image colours.</summary>
+    public bool IsGray { get; init; }
+
+    /// <summary>What the decoder reported (drawn, but not as the document asks), if anything.</summary>
+    public string? Warning { get; init; }
+}
 
 /// <summary>JPEG header facts the PDF needs.</summary>
 internal readonly record struct JpegInfo(int Width, int Height, int Components, int BitsPerComponent, bool AdobeMarker)

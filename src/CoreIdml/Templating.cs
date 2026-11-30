@@ -10,7 +10,7 @@ public sealed class TemplateData
 {
     public Dictionary<string, string> Text { get; init; } = new(StringComparer.Ordinal);
 
-    /// <summary>Image keys to local image file paths (JPEG or PNG).</summary>
+    /// <summary>Image keys to local image file paths (JPEG, PNG, TIFF or PSD; a PDF or PDF-compatible .ai places its first page).</summary>
     public Dictionary<string, string> Images { get; init; } = new(StringComparer.Ordinal);
 
     public ImageFit ImageFit { get; init; } = ImageFit.Fill;
@@ -99,10 +99,18 @@ public sealed partial class IdmlDocument
                 .ToList();
             if (frames.Count > 0)
             {
-                var image = ImageSource.FromFile(path);
+                // A PDF or .ai is placed as its first page; an image is measured once.
+                var image = PdfInfo.IsPdf(path) ? null : ImageSource.FromFile(path);
                 foreach (var frame in frames)
                 {
-                    frame.PlaceImage(image, data.ImageFit);
+                    if (image is null)
+                    {
+                        frame.PlaceFile(path, data.ImageFit);
+                    }
+                    else
+                    {
+                        frame.PlaceImage(image, data.ImageFit);
+                    }
                 }
             }
             Record(result, key, frames.Count);

@@ -11,7 +11,7 @@ namespace CoreIdml.Pdf.Rendering;
 
 /// <summary>
 /// Paints IDML pages into a PDF: master items, then spread items in stacking order; frame paths with fills and
-/// strokes (CMYK/RGB swatches, tints, opacity, rounded corners, stroke alignment), placed JPEG/PNG images clipped to
+/// strokes (CMYK/RGB swatches, tints, opacity, rounded corners, stroke alignment), placed JPEG/PNG/TIFF/PSD images clipped to
 /// their frames, and story text laid out by <see cref="TextComposer"/>.
 /// </summary>
 internal sealed partial class IdmlRenderer : IDisposable
@@ -932,18 +932,27 @@ internal sealed partial class IdmlRenderer : IDisposable
             return;
         }
         var uri = graphic.Element("Link")?.Attribute("LinkResourceURI")?.Value;
-        if (graphic.Name.LocalName is not ("Image" or "PDF" or "ImportedPage"))
+        var path = ResolveLink(uri);
+        // An EPS with a TIFF preview (DOS EPS binary header) is drawn from the preview, with a warning; the
+        // PostScript itself is never interpreted.
+        var epsPreview = graphic.Name.LocalName == "EPS" && path is not null && HasTiffPreview(path);
+        if (graphic.Name.LocalName is not ("Image" or "PDF" or "ImportedPage") && !epsPreview)
         {
             warnings.Add($"Placed {graphic.Name.LocalName} graphics are not rendered ({uri}).");
             return;
         }
-        var path = ResolveLink(uri);
-        if (graphic.Name.LocalName != "Image" && path is not null && !IsRasterFile(path))
+        if (graphic.Name.LocalName is "PDF" or "ImportedPage" && path is not null && !IsRasterFile(path))
         {
             DrawPlacedPdf(frame, graphic, path, contours, content);
             return;
         }
-        var image = path is null ? null : Pdf.Image(path);
+        // The swatch applied to the image itself colours a 1-bit or greyscale image (Black by default).
+        var fill = ResolveColor(graphic, "FillColor", "FillTint");
+        var image = path is null ? null : Pdf.Image(path, fill, LayerOverrides(graphic));
+        if (path is not null && Pdf.ImageWarning(path) is { } imageWarning)
+        {
+            warnings.Add(imageWarning);
+        }
         var boundsElement = graphic.Element("Properties")?.Element("GraphicBounds");
         var left = Values.Number(boundsElement?.Attribute("Left")?.Value, 0);
         var top = Values.Number(boundsElement?.Attribute("Top")?.Value, 0);
@@ -971,11 +980,22 @@ internal sealed partial class IdmlRenderer : IDisposable
                 if (image is not null)
                 {
                     target.Transform(new CoreIdml.Matrix(right - left, 0, 0, -(bottom - top), left, bottom));
+                    if (image.IsMask)
+                    {
+                        // 05-image-formats p3: a 1-bit TIFF with Magenta applied is an /ImageMask painted "0 1 0 0 k".
+                        target.FillColor(fill ?? ProcessBlack);
+                    }
                     target.XObject(image.Name);
                 }
                 else
                 {
+                    // Found but not decodable (an unsupported format or a damaged file) is reported as missing too,
+                    // with the reason as a warning.
                     missingImages.Add(uri ?? "(no link)");
+                    if (path is not null && Pdf.ImageError(path) is { } error && File.Exists(path))
+                    {
+                        warnings.Add($"Placed image {Path.GetFileName(path)} could not be drawn: {error}");
+                    }
                     if (options.MarkMissingImages)
                     {
                         var grey = new ResolvedColor(ColorSpaceKind.Gray, [0.5]);
@@ -988,7 +1008,44 @@ internal sealed partial class IdmlRenderer : IDisposable
             });
     }
 
-    /// <summary>The PNG files placed on <paramref name="pages"/> and their masters (a superset of what gets drawn).</summary>
+    private static readonly ResolvedColor ProcessBlack = new(ColorSpaceKind.Cmyk, [0, 0, 0, 1]);
+
+    /// <summary>
+    /// The layers of a placed PSD whose visibility InDesign overrides (Object Layer Options): each
+    /// <c>GraphicLayerOption/GraphicLayer</c> (nested for groups, top layer first, as the file's layers) whose
+    /// <c>CurrentVisibility</c> differs from <c>OriginalVisibility</c>, named by its path of layer names. Layers without
+    /// an override follow the file. 05-image-formats p4 hides "Ring" this way and InDesign draws the PSD without it.
+    /// </summary>
+    private static List<Imaging.PsdLayerOverride>? LayerOverrides(XElement graphic)
+    {
+        if (graphic.Element("GraphicLayerOption") is not { } option)
+        {
+            return null;
+        }
+        List<Imaging.PsdLayerOverride>? overrides = null;
+        foreach (var layer in option.Descendants("GraphicLayer"))
+        {
+            var current = layer.Attribute("CurrentVisibility")?.Value;
+            if (current is null || current == layer.Attribute("OriginalVisibility")?.Value)
+            {
+                continue;
+            }
+            var path = layer.AncestorsAndSelf("GraphicLayer").Reverse()
+                .Select(step =>
+                {
+                    var name = step.Attribute("Name")?.Value ?? string.Empty;
+                    return (name, step.ElementsBeforeSelf("GraphicLayer").Count(sibling => sibling.Attribute("Name")?.Value == name));
+                })
+                .ToList();
+            (overrides ??= []).Add(new Imaging.PsdLayerOverride(path, current == "true"));
+        }
+        return overrides;
+    }
+
+    /// <summary>
+    /// The PNG, TIFF and PSD files placed on <paramref name="pages"/> and their masters (a superset of what gets drawn):
+    /// the images that are decoded, which <see cref="PdfDocumentBuilder.PrefetchPngs"/> prepares in parallel.
+    /// </summary>
     private List<string> PlacedPngs(List<Page> pages)
     {
         var paths = new List<string>();
@@ -996,7 +1053,7 @@ internal sealed partial class IdmlRenderer : IDisposable
         {
             if (!IsHidden(frame) && frame.Graphic is { Name.LocalName: "Image" or "PDF" or "ImportedPage" } graphic
                 && ResolveLink(graphic.Element("Link")?.Attribute("LinkResourceURI")?.Value) is { } path
-                && Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase) && !paths.Contains(path))
+                && Path.GetExtension(path).ToLowerInvariant() is ".png" or ".tif" or ".tiff" or ".psd" && !paths.Contains(path))
             {
                 paths.Add(path);
             }
@@ -1005,7 +1062,7 @@ internal sealed partial class IdmlRenderer : IDisposable
     }
 
     /// <summary>
-    /// For <see cref="PdfExportOptions.MaxImageDpi"/>: the pixel size each placed JPEG/PNG needs at <paramref name="dpi"/>,
+    /// For <see cref="PdfExportOptions.MaxImageDpi"/>: the pixel size each placed JPEG/PNG/TIFF/PSD needs at <paramref name="dpi"/>,
     /// from its largest placement (graphic bounds scaled by the image's and its frame's transforms).
     /// </summary>
     private Dictionary<string, (int Width, int Height)> ImageLimits(List<Page> pages, double dpi)
@@ -1054,8 +1111,24 @@ internal sealed partial class IdmlRenderer : IDisposable
         return spreads;
     }
 
+    /// <summary>Whether the file starts with the DOS EPS binary header and holds a TIFF preview.</summary>
+    private static bool HasTiffPreview(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[30];
+            return file.ReadAtLeast(header, 30, throwOnEndOfStream: false) == 30 && Imaging.EpsPreview.TiffRange(header) is not null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Images drawn as image XObjects (by extension; the builder then reads the file's own signature).</summary>
     private static bool IsRasterFile(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png";
+        Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".tif" or ".tiff" or ".psd";
 
     /// <summary>A placed PDF page (or InDesign page placed as PDF), drawn as vector content clipped to its frame.</summary>
     private void DrawPlacedPdf(GraphicFrame frame, XElement graphic, string path, IReadOnlyList<PathContour> contours, ContentBuilder content)
@@ -1066,7 +1139,12 @@ internal sealed partial class IdmlRenderer : IDisposable
         var form = Pdf.PlacedPdf(path, pageNumber, crop, out var error);
         if (form is null)
         {
-            warnings.Add($"Placed PDF {Path.GetFileName(path)} page {pageNumber} could not be read: {error}");
+            // A PDF-compatible Illustrator file is a PDF (05-image-formats p5 places one as such); one saved without
+            // "Create PDF Compatible File" is PostScript only, which is not rendered.
+            var hint = Path.GetExtension(path).Equals(".ai", StringComparison.OrdinalIgnoreCase)
+                ? " (an Illustrator file is drawn only when saved with Create PDF Compatible File)"
+                : string.Empty;
+            warnings.Add($"Placed PDF {Path.GetFileName(path)} page {pageNumber} could not be read: {error}{hint}");
             return;
         }
         var bounds = graphic.Element("Properties")?.Element("GraphicBounds");

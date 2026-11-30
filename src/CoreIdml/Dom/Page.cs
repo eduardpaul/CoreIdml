@@ -202,12 +202,21 @@ public sealed class Page : IdmlNode
     }
 
     /// <summary>
-    /// Adds a frame holding an image read from a local file (size and resolution come from its header). Image frames
-    /// have no stroke, as in InDesign (its "[Normal Graphics Frame]" style would draw a 1 pt black border); call
-    /// <see cref="PageItem.ApplyStyle"/> on the result to give one a border.
+    /// Adds a frame holding an image read from a local file (size and resolution come from its header): a JPEG, PNG,
+    /// TIFF or PSD, or the first page of a PDF or PDF-compatible Illustrator file (see <see cref="GraphicFrame.PlaceFile"/>).
+    /// Image frames have no stroke, as in InDesign (its "[Normal Graphics Frame]" style would draw a 1 pt black border);
+    /// call <see cref="PageItem.ApplyStyle"/> on the result to give one a border.
     /// </summary>
-    public GraphicFrame AddImage(Rect bounds, string imagePath, ImageFit fit = ImageFit.Fill, string? name = null) =>
-        AddImage(bounds, ImageSource.FromFile(imagePath), fit, name);
+    public GraphicFrame AddImage(Rect bounds, string imagePath, ImageFit fit = ImageFit.Fill, string? name = null)
+    {
+        if (!PdfInfo.IsPdf(imagePath))
+        {
+            return AddImage(bounds, ImageSource.FromFile(imagePath), fit, name);
+        }
+        var frame = AddRectangle(bounds, new ShapeStyle { Fill = Swatch.None, Stroke = Swatch.None }, name);
+        frame.PlaceFile(imagePath, fit);
+        return frame;
+    }
 
     public GraphicFrame AddImage(Rect bounds, ImageSource image, ImageFit fit = ImageFit.Fill, string? name = null)
     {

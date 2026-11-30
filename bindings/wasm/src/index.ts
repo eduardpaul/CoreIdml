@@ -467,7 +467,7 @@ export class IdmlDocument implements Disposable {
 
   /**
    * Points a link (an id from the summary's `links`) at another file: a URI or a path of the in-memory file system.
-   * With `refit` and a JPEG or PNG there, the image is measured again and fitted to its frame.
+   * With `refit` and a JPEG, PNG, TIFF or PSD there, the image is measured again and fitted to its frame.
    */
   relink(linkId: string, uriOrPath: string, options: { refit?: boolean } = {}): void {
     requireString(linkId, 'linkId');

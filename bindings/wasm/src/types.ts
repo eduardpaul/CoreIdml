@@ -351,7 +351,7 @@ export interface ItemSpec {
   firstBaselineMin?: number;
   /** The frame's text ignores other items' text wrap. */
   ignoreWrap?: boolean;
-  /** Image of an image item: a JPEG or PNG in the in-memory file system, e.g. `/links/photo.jpg`. */
+  /** Image of an image item: a JPEG, PNG, TIFF or PSD in the in-memory file system, e.g. `/links/photo.jpg`. */
   path?: string;
   /** Image fit: `fill`, `fit`, `stretch`, `center` or `original`. */
   fit?: string;
@@ -396,7 +396,7 @@ export interface DocumentSpec {
 /** Data for `fill`. Keys match frame names, script labels, XML tags, then `{{key}}` placeholders. */
 export interface FillData {
   text?: Record<string, string>;
-  /** Image keys to JPEG or PNG files of the in-memory file system, e.g. `/links/photo.jpg`. */
+  /** Image keys to JPEG, PNG, TIFF or PSD files of the in-memory file system, e.g. `/links/photo.jpg`. */
   images?: Record<string, string>;
   /** Image fit: `fill` (the default), `fit`, `stretch`, `center` or `original`. */
   fit?: string;

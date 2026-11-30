@@ -986,7 +986,7 @@ public sealed class GraphicFrame : PageItem
         var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         var graphic = new XElement("Image",
             new XAttribute("Self", previousId ?? Document.NewId()),
-            new XAttribute("Space", "$ID/#Links_RGB"),
+            new XAttribute("Space", image.Space),
             new XAttribute("ActualPpi", IdmlXml.FormatList(image.DpiX, image.DpiY)),
             new XAttribute("EffectivePpi", IdmlXml.FormatList(Math.Round(image.DpiX / fitted.A), Math.Round(image.DpiY / fitted.D))),
             new XAttribute("ImageRenderingIntent", "UseColorSettings"),
@@ -1024,6 +1024,24 @@ public sealed class GraphicFrame : PageItem
                 new XAttribute("LinkResourceSize", "0~" + image.FileSize.ToString("x", CultureInfo.InvariantCulture))));
         Element.Add(graphic);
         SetAttribute("ContentType", "GraphicType");
+    }
+
+    /// <summary>
+    /// Places a local file, replacing any content: a JPEG, PNG, TIFF or PSD as an image (<see cref="PlaceImage"/>), a
+    /// PDF or a PDF-compatible Illustrator file (it starts with <c>%PDF</c>) as its first page (<see cref="PlacePdf"/>).
+    /// InDesign records an <c>.ai</c> as a placed PDF; 05-image-formats p5 crops it to its media box
+    /// (<c>PDFCrop="CropMedia"</c>), other PDFs to their visible content.
+    /// </summary>
+    public void PlaceFile(string path, ImageFit fit = ImageFit.Fill)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (PdfInfo.IsPdf(path))
+        {
+            var crop = Path.GetExtension(path).Equals(".ai", StringComparison.OrdinalIgnoreCase) ? "CropMedia" : "CropContentVisibleLayers";
+            PlacePdf(path, 1, crop, fit);
+            return;
+        }
+        PlaceImage(ImageSource.FromFile(path), fit);
     }
 
     /// <summary>

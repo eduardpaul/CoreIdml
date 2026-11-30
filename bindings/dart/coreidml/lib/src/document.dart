@@ -211,7 +211,7 @@ final class IdmlDocument implements Finalizable {
   }
 
   /// Points a link (an id from `summary()['links']`) at another file: a URI or a local path. With [refit] and a
-  /// readable local JPEG or PNG, the image is measured again and fitted to its frame.
+  /// readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame.
   void relink(String linkId, String uriOrPath, {bool refit = false}) {
     final native = _native;
     using((arena) => _check(native, native.documentRelink(

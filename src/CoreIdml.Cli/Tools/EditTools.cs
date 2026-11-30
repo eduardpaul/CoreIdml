@@ -31,7 +31,7 @@ internal static class EditTools
         {
             Name = "idml_relink_image",
             Title = "Relink image",
-            Description = "Point an image link at another file (absolute path or URI), keeping the frame; refit re-measures a local JPEG/PNG and fits it to the frame.",
+            Description = "Point an image link at another file (absolute path or URI), keeping the frame; refit re-measures a local JPEG/PNG/TIFF/PSD (or PDF/.ai: first page) and fits it to the frame.",
             InputSchema = Schema.Edit(
                 """ "linkId":{"type":"string","description":"idml_summarize links[].id"},""" +
                 """ "linkSelf":{"type":"string","description":"Alias of linkId"},""" +
@@ -52,7 +52,7 @@ internal static class EditTools
         {
             Name = "idml_fill",
             Title = "Fill template",
-            Description = "Fill a template: text keys match frame names, script labels, XML tags, then {{key}} placeholders; image keys map to absolute JPEG/PNG paths. Returns filled and missing keys.",
+            Description = "Fill a template: text keys match frame names, script labels, XML tags, then {{key}} placeholders; image keys map to absolute JPEG/PNG/TIFF/PSD (or PDF/.ai) paths. Returns filled and missing keys.",
             InputSchema = Schema.Edit(
                 """ "text":{"type":"object","additionalProperties":{"type":"string"}},"images":{"type":"object","additionalProperties":{"type":"string"}},""" +
                 """ "fit":{"type":"string","enum":["fill","fit","stretch","center","original"]},"placeholderFormat":{"type":"string","description":"Default {{{{{0}}}}}, i.e. {{key}}"}"""),

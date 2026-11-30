@@ -109,6 +109,70 @@ public class JsonAndImageTests
         Assert.Equal(ImageFormat.Png, image.Format);
     }
 
+    [Theory]
+    [InlineData("rgb-raw.tif", 300, "$ID/#Links_RGB")]
+    [InlineData("rgb-lzw.tif", 150, "$ID/#Links_RGB")]
+    [InlineData("gray-lzw.tif", 72, "$ID/#Links_Grayscale")]
+    [InlineData("bilevel-g4.tif", 96, "$ID/#Links_Black and White")]
+    [InlineData("cmyk-lzw.tif", 96, "$ID/#Links_CMYK")]
+    public void Tiff_headers_give_size_resolution_and_colour(string name, double dpi, string space)
+    {
+        var image = ImageSource.FromFile(TestFiles.Fixture(Path.Combine("images", name)));
+
+        Assert.Equal(ImageFormat.Tiff, image.Format);
+        Assert.True(image.PixelWidth is 37 or 2700);
+        Assert.Equal(dpi, image.DpiX, 3);
+        Assert.Equal(space, image.Space);
+    }
+
+    [Theory]
+    [InlineData(3, 300.0, "$ID/#Links_RGB")]
+    [InlineData(4, 150.0, "$ID/#Links_CMYK")]
+    [InlineData(1, null, "$ID/#Links_Grayscale")]
+    public void Psd_headers_give_size_resolution_and_colour(int mode, double? dpi, string space)
+    {
+        var image = ImageSource.FromBytes(ImageFormatToolTests.Psd(40, 20, mode, dpi), "file:/x.psd");
+
+        Assert.Equal(ImageFormat.Photoshop, image.Format);
+        Assert.Equal((40, 20), (image.PixelWidth, image.PixelHeight));
+        // No ResolutionInfo is 72 ppi, as InDesign records the layered PSDs of 05-image-formats.
+        Assert.Equal(dpi ?? 72, image.DpiX, 3);
+        Assert.Equal(space, image.Space);
+    }
+
+    [Fact]
+    public void A_tiff_directory_after_the_first_megabyte_is_found()
+    {
+        // Uncompressed TIFFs often keep their directory after the image data, at the end of the file.
+        const int dataLength = 1_500_000;
+        var bytes = new byte[8 + dataLength + 2 + (4 * 12) + 4 + 8];
+        "II*\0"u8.CopyTo(bytes);
+        var directory = 8 + dataLength;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), (uint)directory);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(directory), 4);
+        var rational = directory + 2 + (4 * 12) + 4;
+        void Entry(int index, ushort tag, ushort type, uint value)
+        {
+            var at = directory + 2 + (index * 12);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), tag);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at + 2), type);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at + 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at + 8), value);
+        }
+        Entry(0, 256, 4, 1000);
+        Entry(1, 257, 4, 500);
+        Entry(2, 282, 5, (uint)rational);
+        Entry(3, 296, 3, 3); // centimetres
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(rational), 118);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(rational + 4), 1);
+
+        var image = ImageSource.FromStream(new MemoryStream(bytes), "file:/x.tif");
+
+        Assert.Equal((1000, 500), (image.PixelWidth, image.PixelHeight));
+        Assert.Equal(118 * 2.54, image.DpiX, 3);
+        Assert.Equal(image.DpiX, image.DpiY, 3);
+    }
+
     [Fact]
     public void Unknown_image_formats_are_rejected()
     {

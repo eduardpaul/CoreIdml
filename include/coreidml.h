@@ -158,7 +158,7 @@ COREIDML_API int32_t coreidml_document_replace_text(coreidml_document document, 
 COREIDML_API int32_t coreidml_document_set_run_text(coreidml_document document, const char* story_id, int32_t run_index, const char* text, int32_t force);
 
 /* Points the link link_id (from the summary's "links") at another file: a URI or a local path. With refit not 0
-   and a readable local JPEG or PNG, the image is measured again and fitted to its frame. */
+   and a readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame. */
 COREIDML_API int32_t coreidml_document_relink(coreidml_document document, const char* link_id, const char* uri_or_path, int32_t refit);
 
 /* Imports XML onto the structure element at the path at (NULL for the root), with SimpleIDML's semantics

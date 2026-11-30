@@ -100,7 +100,7 @@ A spec describes page size, colours, styles and pages of text frames, images, ta
 | `fill(data)` | Fills a template; see below. Returns `{filled, missing}`. |
 | `replaceText(find, replacement)` | Replaces text in every story; returns the number of replacements. |
 | `setRunText(storyId, runIndex, text, {force})` | Rewrites one content run, keeping its formatting. Runs with special characters (a page number) need `force: true`. |
-| `relink(linkId, uriOrPath, {refit})` | Points a link from `summary()['links']` at another file; `refit` measures a local JPEG or PNG again and fits it to its frame. |
+| `relink(linkId, uriOrPath, {refit})` | Points a link from `summary()['links']` at another file; `refit` measures a local JPEG, PNG, TIFF or PSD again and fits it to its frame. |
 | `importXml(xml, {at, options})` | Imports XML onto the structure, with SimpleIDML's semantics. Returns `{updated, added, deleted, unmatched, warnings}`. |
 | `importPages(source, [pages])` | Appends pages of another document, or of this one, remapping every id; styles, swatches and tags are merged once. Returns the number of pages added. |
 | `apply(spec)` | Adds the colours, styles and pages of a spec; its pages are appended. |
@@ -118,7 +118,7 @@ once.
 ### Filling a template
 
 Keys match frame names (InDesign's Layers panel), script labels, XML tags and `{{placeholders}}` in the
-text. Images are local JPEG or PNG files, placed in the frames their keys name.
+text. Images are local JPEG, PNG, TIFF or PSD files, placed in the frames their keys name.
 
 ```dart
 final report = doc.fill({

@@ -233,9 +233,10 @@ Variable (`SmText Light`, `SmText Bold`, `SmText Black`, ...); CoreIdml reports 
 the default instance. The font file is there: what is missing is instance selection.
 
 **"Missing image" also means "cannot decode".** When the link file is found but CoreIdml cannot decode it, the
-renderer still adds it to `MissingImages` (`IdmlRenderer.cs`, the `image is null` branch). So TIFF, PSD, GIF, BMP and
-WebP files that are present in `links/` are reported as missing (`05-image-links` p1 shows it with a TIFF). Before treating a missing-image report as a link
-problem, check that the file really is absent; better, report unsupported formats separately.
+renderer still adds it to `MissingImages` (`IdmlRenderer.cs`, the `image is null` branch), and adds a warning
+"Placed image <file> could not be drawn: <reason>". So GIF, BMP and WebP files that are present in `links/` are
+reported as missing (TIFFs and PSDs are drawn since roadmap #2a and #2b; `05-image-links` p1 used to show it with a TIFF). Before
+treating a missing-image report as a link problem, check the warnings and that the file really is absent.
 
 **Colour.** References use No Colour Conversion: CMYK stays DeviceCMYK, RGB stays DeviceRGB, and the rasterizer
 converts both PDFs the same way, so process colours compare fairly. Three exceptions:
@@ -356,10 +357,10 @@ are off by more than 0.5 pt, the page, master or spread transform is wrong, what
 
 | Sample | Checks | Pass when | Watch out |
 | --- | --- | --- | --- |
-| `05-image-formats` | | **Removed** (commercial font in its reference PDF). | Re-make it with the placed test PDFs embedding Liberation Sans Bold (section 1). |
+| `05-image-formats` | C, E (local copy only) | **Removed** from the package (commercial font in its reference PDF). | Re-make it with the placed test PDFs embedding Liberation Sans Bold (section 1). Until then it exists only as a local copy, never committed: copy the folder (`source.idml`, `reference.pdf`, `links/`) to a scratch root, add a `sample.json` with `"fontDirectory"` pointing at `_shared/fonts` (absolute), and run the visual report on that root; set `COREIDML_IMAGE_FORMATS_SAMPLE` to the folder for `TiffTests`' sample-for-sample check of p3. Measured for roadmap #2 by reading the reference's image XObjects (stdlib Python: inflate, compare decoded samples) and by the report: **p3 (TIFF)** every TIFF as InDesign writes it (RGB uncompressed, LZW, ZIP and JPEG as 8-bit DeviceRGB Flate, CMYK as DeviceCMYK, greyscale in Black as DeviceGray, the 1-bit Group 4 TIFF as an `/ImageMask` filled "0 1 0 0 k" with Magenta applied); our samples equal the reference's byte for byte (the JPEG TIFF within one level of IDCT rounding; the 1-bit rows' padding bits set as InDesign sets them); score 90.7% → 100%. **p4 (PSD)**: the flattened PSD as 8-bit DeviceRGB, equal to the reference's samples; the layered ones through an `/Indexed` RGB space (InDesign's choice; ours DeviceRGB) with the merged transparency as soft mask: same colour on every pixel (transparent ones white in both) and the same masks byte for byte; the PSD with layer "Ring" hidden through Object Layer Options (`GraphicLayer CurrentVisibility="false"`) drawn without it, pixel for pixel (`notes.txt` says "Object is invalid" for that step, yet the IDML holds the override and the reference applies it); score 93.5% → 100%. `PsdTests` compares p4 when `COREIDML_IMAGE_FORMATS_SAMPLE` is set. **p5 (EPS, .ai)**: the `.ai` (a PDF saved under that name) is a `PDF` element with `PDFCrop="CropMedia"`, drawn by InDesign as inline vectors and by us as a form XObject: it already matched before roadmap #2. The EPS (ImageMagick, PostScript with no preview) is a 900x600 RGB image in InDesign's PDF; CoreIdml does not interpret PostScript and leaves it blank with a warning (p5 98.6%, unchanged by #2c, which draws only EPS files carrying a TIFF preview). |
 | `05-image-fitting` | C | Fitting modes, crop amounts, content scale and frames of every shape. | |
 | `05-image-clipping` | C | Detect Edges at three thresholds, invert, alpha channel clipping. | The clipping path is stored in the IDML: draw the stored path, do not recompute it. |
-| `05-image-links` | E, report | Linked, embedded and twice-placed images drawn; effective ppi reported (300, 600, 72); p4 reported missing. | p4 masked (section 4). |
+| `05-image-links` | E, report | Linked, embedded and twice-placed images drawn; effective ppi reported (300, 600, 72); p4 reported missing. | p4 masked (section 4). p1's LZW TIFF is drawn since roadmap #2a (98.6% → 100%); only `fmt-missing.jpg` is reported missing. |
 
 ### 06 Text frames
 

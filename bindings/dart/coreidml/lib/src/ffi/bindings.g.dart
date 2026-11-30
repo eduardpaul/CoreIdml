@@ -145,7 +145,7 @@ final class CoreIdmlBindings {
   final int Function(int document, Pointer<Utf8> storyId, int runIndex, Pointer<Utf8> text, int force) documentSetRunText;
 
   /// Points the link link_id (from the summary's "links") at another file: a URI or a local path. With refit not 0
-  /// and a readable local JPEG or PNG, the image is measured again and fitted to its frame.
+  /// and a readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame.
   final int Function(int document, Pointer<Utf8> linkId, Pointer<Utf8> uriOrPath, int refit) documentRelink;
 
   /// Imports XML onto the structure element at the path at (NULL for the root), with SimpleIDML's semantics

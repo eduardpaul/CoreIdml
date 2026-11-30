@@ -198,7 +198,7 @@ class Document:
 
     def relink(self, link_id: str, uri_or_path: _Path, refit: bool = False) -> None:
         """Points a link (an id from the summary's ``links``) at another file: a URI or a local path. With ``refit``
-        and a readable local JPEG or PNG, the image is measured again and fitted to its frame."""
+        and a readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame."""
         target = os.fspath(uri_or_path) if isinstance(uri_or_path, os.PathLike) else uri_or_path
         check(native().coreidml_document_relink(
             self._open_handle(), _text(link_id, "link_id"), _text(target, "uri_or_path"), 1 if refit else 0))

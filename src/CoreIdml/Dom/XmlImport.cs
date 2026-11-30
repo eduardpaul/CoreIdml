@@ -346,7 +346,7 @@ public sealed partial class TagCatalog
         }
         catch (IdmlException)
         {
-            // Not a JPEG/PNG we can measure (PDF, TIFF, ...): relink only.
+            // Not an image we can measure (PDF, EPS, ...): relink only.
             return null;
         }
     }

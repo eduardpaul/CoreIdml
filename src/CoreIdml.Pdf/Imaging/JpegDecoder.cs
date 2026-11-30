@@ -33,6 +33,7 @@ internal sealed class JpegDecoder
     private bool progressive;
     private int restartInterval;
     private int adobeTransform = -1;
+    private bool? colorTransform;
     private int eobRun;
 
     // Bit reader state.
@@ -64,11 +65,18 @@ internal sealed class JpegDecoder
     /// Decodes the JPEG in the first <paramref name="length"/> bytes of <paramref name="buffer"/> at
     /// <paramref name="scale"/> eighths of its size (8, 4, 2 or 1; see <see cref="ScaledSize"/>).
     /// </summary>
-    public static RasterImage Decode(byte[] buffer, int length, int scale)
+    public static RasterImage Decode(byte[] buffer, int length, int scale) => Decode(buffer, length, scale, colorTransform: null);
+
+    /// <summary>
+    /// As <see cref="Decode(byte[], int, int)"/>; <paramref name="colorTransform"/> says whether 3-component data is
+    /// YCbCr, overriding the file's own Adobe marker (null: the marker decides, YCbCr without one). A JPEG strip in a
+    /// TIFF has no marker: its Photometric tag says (YCbCr or RGB).
+    /// </summary>
+    public static RasterImage Decode(byte[] buffer, int length, int scale, bool? colorTransform)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, buffer.Length);
-        var decoder = new JpegDecoder(buffer, length, scale);
+        var decoder = new JpegDecoder(buffer, length, scale) { colorTransform = colorTransform };
         try
         {
             return decoder.Run();
@@ -715,7 +723,7 @@ internal sealed class JpegDecoder
         var outputHeight = ScaledSize(height, scale);
         var channels = components.Length;
         var pixels = new byte[outputWidth * outputHeight * channels];
-        var transform = channels == 3 ? adobeTransform != 0 : channels == 4 && adobeTransform == 2;
+        var transform = channels == 3 ? colorTransform ?? adobeTransform != 0 : channels == 4 && adobeTransform == 2;
         // Each component's sample under each output column: the same position, or the nearest one for a subsampled
         // component that could not be scaled to the output size (at full size).
         var columns = new int[channels][];

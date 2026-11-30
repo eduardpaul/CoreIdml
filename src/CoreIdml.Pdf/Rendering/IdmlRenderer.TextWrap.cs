@@ -205,7 +205,7 @@ internal sealed partial class IdmlRenderer
     }
 
     /// <summary>
-    /// The opaque part of a placed PNG with an alpha channel, in the image's inner coordinates (its
+    /// The opaque part of a placed PNG (or TIFF, PSD) with an alpha channel, in the image's inner coordinates (its
     /// <c>GraphicBounds</c>): for each strip of rows, the box from the first pixel whose alpha reaches 230 to the last
     /// (inside edges are not followed, <c>IncludeInsideEdges="false"</c>). 02-item-text-wrap p8 wraps a feathered
     /// ellipse: every line beside it ends where a threshold from 220 to 230 puts the edge, and 230 also keeps the next
@@ -229,11 +229,16 @@ internal sealed partial class IdmlRenderer
         try
         {
             var data = File.ReadAllBytes(path);
-            if (!Imaging.PngCodec.IsPng(data))
+            // A TIFF's or PSD's transparency counts as a PNG's alpha does (from memory: no sample wraps one).
+            Imaging.RasterImage? decoded = Imaging.PngCodec.IsPng(data) ? Imaging.PngCodec.Decode(data)
+                : Imaging.TiffDecoder.IsTiff(data) ? Imaging.TiffDecoder.Decode(data).ToRaster()
+                : Imaging.PsdDecoder.IsPsd(data) ? Imaging.PsdDecoder.Decode(data).ToRaster()
+                : null;
+            if (decoded is null)
             {
                 return strips;
             }
-            raster = Imaging.PngCodec.Decode(data);
+            raster = decoded;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {

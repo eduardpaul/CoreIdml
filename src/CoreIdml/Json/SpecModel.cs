@@ -564,7 +564,7 @@ public sealed class ItemSpec
 
     // ---- image ----
 
-    /// <summary>Local path of a JPEG or PNG file.</summary>
+    /// <summary>Local path of a JPEG, PNG, TIFF or PSD file.</summary>
     public string? Path { get; set; }
 
     /// <summary>fill (default), fit, stretch, center, original.</summary>

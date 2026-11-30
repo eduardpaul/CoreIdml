@@ -36,7 +36,7 @@ them (`Arial`: `Regular`, `Italic`, `Bold`, `Bold Italic`), for choosing fonts t
 ## IDML to PDF
 
 What is rendered: master items, groups, rotation, Bézier paths and rounded corners; CMYK, RGB and Lab swatches with
-tints and opacity; stroke alignment, dashes and arrowheads; JPEG and PNG images clipped to their frames, with EXIF orientation; placed PDF
+tints and opacity; stroke alignment, dashes and arrowheads; JPEG, PNG, TIFF and PSD images clipped to their frames, with EXIF orientation; placed PDF
 pages as vector graphics; threaded frames, columns, leading, alignment and justification (word and letter spacing,
 glyph scaling), tabs (left, right, centre
 and decimal stops, leaders), tables (row heights,
@@ -66,7 +66,7 @@ Writing to a path is atomic: a failed or cancelled export leaves no partial file
 It approximates InDesign rather than reproducing it: line breaks follow InDesign's Paragraph Composer (the whole
 paragraph broken at once, with costs measured against InDesign's output rather than taken from its code),
 hyphenation covers English (TeX patterns) and Spanish (rules) only, kerning is the font's pair kerning, and there are
-no OpenType features, text wrap or placed EPS/AI graphics; bevel, emboss and satin effects are not drawn, and shadows,
+no OpenType features, text wrap or placed EPS graphics (an EPS's TIFF preview is drawn); bevel, emboss and satin effects are not drawn, and shadows,
 glows and feathers leave text out of the shape they are made from. Missing fonts change line breaks, so give the
 export the document's fonts.
 

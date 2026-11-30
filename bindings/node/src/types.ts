@@ -394,7 +394,7 @@ export interface DocumentSpec {
 /** Data for {@link IdmlDocument.fill}. Keys match frame names, script labels, XML tags, then `{{key}}` placeholders. */
 export interface FillData {
   text?: Record<string, string>;
-  /** Image keys to local JPEG or PNG files. */
+  /** Image keys to local JPEG, PNG, TIFF or PSD files. */
   images?: Record<string, string>;
   /** Image fit: `fill` (the default), `fit`, `stretch`, `center` or `original`. */
   fit?: string;

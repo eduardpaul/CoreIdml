@@ -7,6 +7,21 @@ namespace CoreIdml.Dom;
 /// <summary>Reads the first page's MediaBox from a PDF (enough to size a placed page; no full PDF parser).</summary>
 internal static partial class PdfInfo
 {
+    /// <summary>Whether a local file is a PDF (a PDF-compatible Illustrator file is one): it starts with <c>%PDF</c>.</summary>
+    public static bool IsPdf(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[4];
+            return stream.ReadAtLeast(header, 4, throwOnEndOfStream: false) == 4 && header.SequenceEqual("%PDF"u8);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     public static Size? ReadMediaBox(string path)
     {
         using var stream = File.OpenRead(path);

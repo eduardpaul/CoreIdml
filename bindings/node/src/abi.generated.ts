@@ -144,7 +144,7 @@ export interface NativeFunctions {
   documentSetRunText(document: number, storyId: string, runIndex: number, text: string, force: number): number;
   /**
    * Points the link link_id (from the summary's "links") at another file: a URI or a local path. With refit not 0
-   * and a readable local JPEG or PNG, the image is measured again and fitted to its frame.
+   * and a readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame.
    */
   documentRelink(document: number, linkId: string, uriOrPath: string, refit: number): number;
   /**

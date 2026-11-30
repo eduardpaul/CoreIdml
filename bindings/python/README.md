@@ -154,7 +154,7 @@ for link in doc.summary({"sections": ["links"]})["links"]:
 doc.relink("u21a", "/photos/new-cover.jpg", refit=True)   # a local path or a URI
 ```
 
-With `refit=True` and a readable local JPEG or PNG, the image is measured again and fitted to its frame.
+With `refit=True` and a readable local JPEG, PNG, TIFF or PSD, the image is measured again and fitted to its frame.
 
 ### XML
 
