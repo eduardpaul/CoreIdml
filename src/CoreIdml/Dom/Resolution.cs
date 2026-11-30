@@ -342,12 +342,49 @@ public enum ColorSpaceKind
     Cmyk,
 }
 
-/// <summary>A device colour with components in 0..1 (gray: 1 = white; CMYK: 1 = full ink).</summary>
+/// <summary>
+/// A device colour with components in 0..1 (gray: 1 = white; CMYK: 1 = full ink). A colour that prints on inks of its
+/// own (a spot colour, a mixed ink, [Registration]) also lists them in <see cref="Inks"/> with their tints in
+/// <see cref="InkTints"/>; <see cref="Space"/> and <see cref="Components"/> are then its process equivalent (the
+/// alternate colour InDesign gives the ink). A process colour defined in L*a*b* keeps its values in <see cref="Lab"/>.
+/// </summary>
 public sealed record ResolvedColor(ColorSpaceKind Space, IReadOnlyList<double> Components)
 {
     public static readonly ResolvedColor White = new(ColorSpaceKind.Cmyk, [0, 0, 0, 0]);
 
-    /// <summary>Applies a tint in percent (100 = unchanged), as InDesign does for process colours.</summary>
+    /// <summary>
+    /// The inks the colour prints on, or null for a process colour: one spot ink for a spot colour or a tint of one
+    /// ("All" for [Registration], which prints on every separation), several (spot and process inks) for a mixed ink.
+    /// </summary>
+    public IReadOnlyList<ColorInk>? Inks { get; init; }
+
+    /// <summary>The tint of each of <see cref="Inks"/>, 0..1 (1 = solid ink).</summary>
+    public IReadOnlyList<double>? InkTints { get; init; }
+
+    /// <summary>
+    /// L* (0-100), a* and b* (-128-127) of a process colour defined in Lab (D50, as InDesign stores it), or null.
+    /// <see cref="Components"/> then holds an approximate sRGB equivalent.
+    /// </summary>
+    public IReadOnlyList<double>? Lab { get; init; }
+
+    /// <summary>
+    /// Whether what is painted in this colour overprints (InDesign's Overprint Fill or Overprint Stroke attribute of the
+    /// item, text or rule it was resolved for): the inks it does not use leave the inks under it printed instead of
+    /// knocking them out.
+    /// </summary>
+    public bool Overprint { get; init; }
+
+    /// <summary>
+    /// The [Black] swatch at 100% (<c>ColorOverride="Specialblack"</c>, untinted), which overprints when the document
+    /// says so (Overprint [Black] Swatch at 100%, <c>DocumentPreference@OverprintBlack</c>).
+    /// </summary>
+    public bool IsBlackSwatch { get; init; }
+
+    /// <summary>
+    /// Applies a tint in percent (100 = unchanged), as InDesign does: process colours are scaled (CMYK) or mixed with
+    /// white (RGB), and a spot colour or mixed ink keeps its inks at a lower tint (a 40% tint of a spot is the spot at
+    /// 0.4, 03-color-swatches p3).
+    /// </summary>
     public ResolvedColor WithTint(double percent)
     {
         if (percent is < 0 or >= 100)
@@ -355,12 +392,70 @@ public sealed record ResolvedColor(ColorSpaceKind Space, IReadOnlyList<double> C
             return this;
         }
         var t = percent / 100;
+        if (Inks is { Count: > 0 } inks && InkTints is { } tints)
+        {
+            return Mix(inks, tints.Select(value => value * t).ToArray()) with { Overprint = Overprint };
+        }
         return Space switch
         {
-            ColorSpaceKind.Cmyk => this with { Components = Components.Select(value => value * t).ToArray() },
+            ColorSpaceKind.Cmyk => this with { Components = Components.Select(value => value * t).ToArray(), Lab = null, IsBlackSwatch = false },
             // Additive spaces tint towards white.
-            _ => this with { Components = Components.Select(value => 1 - ((1 - value) * t)).ToArray() },
+            _ => this with { Components = Components.Select(value => 1 - ((1 - value) * t)).ToArray(), Lab = null, IsBlackSwatch = false },
         };
+    }
+
+    /// <summary>
+    /// A colour printed on <paramref name="inks"/> at <paramref name="tints"/> (0..1 each). Its process equivalent is
+    /// what the PDF's tint transform gives: one ink goes from paper to its alternate (in L*a*b* for a Lab alternate);
+    /// several inks combine in CMYK, each channel 1 − ∏(1 − tint × ink), the function InDesign writes for a mixed
+    /// ink's DeviceN space (03-color-swatches p4).
+    /// </summary>
+    public static ResolvedColor Mix(IReadOnlyList<ColorInk> inks, IReadOnlyList<double> tints)
+    {
+        ArgumentNullException.ThrowIfNull(inks);
+        ArgumentNullException.ThrowIfNull(tints);
+        if (inks.Count == 1)
+        {
+            var alternate = inks[0].Alternate;
+            var t = Math.Clamp(tints[0], 0, 1);
+            ResolvedColor process;
+            if (alternate.Lab is [var l, var a, var b])
+            {
+                process = LabColor.ToRgb(100 + ((l - 100) * t), a * t, b * t) with { Lab = null };
+            }
+            else
+            {
+                process = alternate.Space == ColorSpaceKind.Cmyk
+                    ? new ResolvedColor(ColorSpaceKind.Cmyk, alternate.Components.Select(value => value * t).ToArray())
+                    : new ResolvedColor(alternate.Space, alternate.Components.Select(value => 1 - ((1 - value) * t)).ToArray());
+            }
+            return process with { Inks = inks, InkTints = [t] };
+        }
+        var cmyk = new double[] { 1, 1, 1, 1 };
+        for (var i = 0; i < inks.Count; i++)
+        {
+            var ink = inks[i].Cmyk();
+            for (var k = 0; k < 4; k++)
+            {
+                cmyk[k] *= 1 - (Math.Clamp(tints[i], 0, 1) * ink[k]);
+            }
+        }
+        return new ResolvedColor(ColorSpaceKind.Cmyk, cmyk.Select(value => 1 - value).ToArray()) { Inks = inks, InkTints = tints.ToArray() };
+    }
+
+    /// <summary>
+    /// Approximate CMYK (naive, uncalibrated conversion from RGB: K = 1 − max, the rest scaled under it), 0..1 per
+    /// channel.
+    /// </summary>
+    public IReadOnlyList<double> ToCmyk()
+    {
+        if (Space == ColorSpaceKind.Cmyk)
+        {
+            return Components;
+        }
+        var (r, g, b) = ToRgb();
+        var k = 1 - Math.Max(r, Math.Max(g, b));
+        return k >= 1 - 1e-9 ? [0, 0, 0, 1] : [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k];
     }
 
     /// <summary>Approximate sRGB (naive, uncalibrated CMYK conversion), 0..1 per channel.</summary>
@@ -370,6 +465,48 @@ public sealed record ResolvedColor(ColorSpaceKind Space, IReadOnlyList<double> C
         ColorSpaceKind.Rgb => (Components[0], Components[1], Components[2]),
         _ => ((1 - Components[0]) * (1 - Components[3]), (1 - Components[1]) * (1 - Components[3]), (1 - Components[2]) * (1 - Components[3])),
     };
+}
+
+/// <summary>
+/// An ink a <see cref="ResolvedColor"/> prints on: a spot ink (named as its swatch, "PANTONE 185 C") with the colour it
+/// stands for at 100% in its alternate space (CMYK, RGB or Lab, as the swatch defines it), or one of the process inks
+/// (<see cref="IsProcess"/>: "Cyan", "Magenta", "Yellow", "Black", as PDF names them) in a mixed ink.
+/// </summary>
+public sealed record ColorInk(string Name, ResolvedColor Alternate, bool IsProcess = false)
+{
+    /// <summary>The four process inks, as a mixed ink lists them.</summary>
+    public static IReadOnlyList<ColorInk> ProcessInks { get; } =
+    [
+        new("Cyan", new ResolvedColor(ColorSpaceKind.Cmyk, [1, 0, 0, 0]), true),
+        new("Magenta", new ResolvedColor(ColorSpaceKind.Cmyk, [0, 1, 0, 0]), true),
+        new("Yellow", new ResolvedColor(ColorSpaceKind.Cmyk, [0, 0, 1, 0]), true),
+        new("Black", new ResolvedColor(ColorSpaceKind.Cmyk, [0, 0, 0, 1]), true),
+    ];
+
+    /// <summary>The ink at 100% in CMYK (an RGB or Lab alternate through <see cref="ResolvedColor.ToCmyk"/>).</summary>
+    public IReadOnlyList<double> Cmyk() => Alternate.ToCmyk();
+}
+
+/// <summary>CIE L*a*b* conversions.</summary>
+internal static class LabColor
+{
+    /// <summary>
+    /// CIE L*a*b* (D50, as InDesign stores it) to sRGB, without chromatic adaptation (approximate), keeping the Lab
+    /// values in <see cref="ResolvedColor.Lab"/>.
+    /// </summary>
+    public static ResolvedColor ToRgb(double l, double a, double b)
+    {
+        static double F(double t) => t > 6.0 / 29 ? t * t * t : 3 * (6.0 / 29) * (6.0 / 29) * (t - (4.0 / 29));
+        var fy = (l + 16) / 116;
+        var x = 0.9642 * F(fy + (a / 500));
+        var y = 1.0 * F(fy);
+        var z = 0.8249 * F(fy - (b / 200));
+        static double Gamma(double c) => Math.Clamp(c <= 0.0031308 ? 12.92 * c : (1.055 * Math.Pow(c, 1 / 2.4)) - 0.055, 0, 1);
+        var r = Gamma((3.1338561 * x) - (1.6168667 * y) - (0.4906146 * z));
+        var g = Gamma((-0.9787684 * x) + (1.9161415 * y) + (0.0334540 * z));
+        var bl = Gamma((0.0719453 * x) - (0.2289914 * y) + (1.4052427 * z));
+        return new ResolvedColor(ColorSpaceKind.Rgb, [r, g, bl]) { Lab = [l, a, b] };
+    }
 }
 
 /// <summary>The kind of a gradient swatch (<c>Gradient@Type</c>).</summary>

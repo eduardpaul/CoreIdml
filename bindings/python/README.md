@@ -77,7 +77,7 @@ Options, specs and fill data are `dict`s (or the same as JSON text) with the cam
 | **Saving** | |
 | `save()` | The document as the `bytes` of an .idml file. |
 | `save_file(path)` | Writes the .idml file. |
-| `export_pdf(path, options=None, progress=None)` | Renders a PDF file; returns a report. |
+| `export_pdf(path, options=None, progress=None)` | Renders a PDF file; returns a report. For print: `{"printerMarks": ["all"], "includeBleed": True}`, and `{"pdfX": "X-4", "outputProfile": "<CMYK .icc>"}` (the CMYK profile is yours to supply; RGB content is tagged with a built-in sRGB profile unless you give `"rgbProfile"`; `"X-1a"` refuses documents that need transparency flattening or RGB conversion). |
 | `export_pdf_bytes(options=None, progress=None)` | Renders a PDF in memory; returns `(pdf_bytes, report)`. |
 | **Package parts** | |
 | `info()` | The parts of the package and the manifest (`domVersion`, `parts`, `spreads`, `masterSpreads`, `stories`). |

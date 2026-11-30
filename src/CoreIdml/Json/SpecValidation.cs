@@ -331,9 +331,9 @@ public static partial class IdmlJson
     }
 
     private static string? ColorError(ColorSpec color) =>
-        color.Cmyk is { Length: 4 } || color.Rgb is { Length: 3 } ? null
+        color.Cmyk is { Length: 4 } || color.Rgb is { Length: 3 } || color.Lab is { Length: 3 } ? null
         : color.Hex is { } hex ? (IsHexColor(hex) ? null : $"Colour '{color.Name}': '{hex}' is not a #RRGGBB colour.")
-        : $"Colour '{color.Name}' needs cmyk, rgb or hex.";
+        : $"Colour '{color.Name}' needs cmyk, rgb, lab or hex.";
 
     private static bool IsHexColor(string hex)
     {

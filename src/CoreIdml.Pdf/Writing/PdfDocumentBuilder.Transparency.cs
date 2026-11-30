@@ -31,12 +31,19 @@ internal sealed partial class PdfDocumentBuilder
     /// </summary>
     public string BlendSpace { get; set; } = "/DeviceCMYK";
 
+    /// <summary><see cref="BlendSpace"/> as written in a group: an RGB blending space tagged for PDF/X-4.</summary>
+    private string GroupSpace => BlendSpace == "/DeviceRGB" && PdfX is not null ? RgbSpace("an RGB blending space") : BlendSpace;
+
     /// <summary>
     /// The resource name of an ExtGState: fill and stroke alpha, blend mode (a PDF blend mode name, which InDesign's
     /// <c>BlendMode</c> values are) and an optional soft mask (the object number of a mask dictionary).
     /// </summary>
     public string GraphicsState(double fill, double stroke, string blendMode = "Normal", int? softMask = null)
     {
+        if (fill < 1 || stroke < 1 || blendMode != "Normal" || softMask is not null)
+        {
+            RequireNoTransparency("opacity, blend modes or effects");
+        }
         var key = Number(fill) + "/" + Number(stroke) + "/" + blendMode + "/" + softMask?.ToString(CultureInfo.InvariantCulture);
         if (!graphicStates.TryGetValue(key, out var name))
         {
@@ -52,12 +59,41 @@ internal sealed partial class PdfDocumentBuilder
     }
 
     /// <summary>
+    /// Whether the [Black] swatch at 100% overprints (the document's Overprint [Black] preference,
+    /// <c>DocumentPreference@OverprintBlack</c>, on by default): 03-color-overprint and every other reference paint
+    /// black text, black strokes and black fills under the overprinting ExtGState, tints of black under the other.
+    /// </summary>
+    public bool OverprintBlack { get; set; }
+
+    /// <summary>
+    /// The resource name of the ExtGState that turns overprinting on or off for fills and strokes together, with the
+    /// nonzero overprint mode, as InDesign sets them (<c>/OP true /op true /OPM 1</c>, <c>/OP false /op false /OPM
+    /// 1</c>). InDesign's ExtGStates also restate the transparency keys (<c>/CA 1 /ca 1 /BM /Normal /SMask /None /AIS
+    /// false /SA true</c>); these hold only the overprint keys, so they leave the alpha in effect alone.
+    /// </summary>
+    public string OverprintState(bool on)
+    {
+        var key = on ? "overprint" : "knockout";
+        if (!graphicStates.TryGetValue(key, out var name))
+        {
+            name = "GS" + (graphicStates.Count + 1).ToString(CultureInfo.InvariantCulture);
+            var number = writer.Reserve();
+            var flag = on ? "true" : "false";
+            writer.WriteObject(number, $"<</Type /ExtGState /OP {flag} /op {flag} /OPM 1>>");
+            graphicStates[key] = name;
+            graphicStateObjects[name] = number;
+        }
+        return name;
+    }
+
+    /// <summary>
     /// Writes <paramref name="content"/> as a transparency group (a Form XObject in <see cref="BlendSpace"/>) clipped
     /// to <paramref name="box"/>, both in the user space it is painted in, and returns its resource name.
     /// </summary>
     public string TransparencyGroup(ContentBuilder content, CoreIdml.Rect box, bool isolated, bool knockout)
     {
-        var group = $"<</Type /Group /S /Transparency /CS {BlendSpace} /I {(isolated ? "true" : "false")} /K {(knockout ? "true" : "false")}>>";
+        RequireNoTransparency("opacity, blend modes or effects");
+        var group = $"<</Type /Group /S /Transparency /CS {GroupSpace} /I {(isolated ? "true" : "false")} /K {(knockout ? "true" : "false")}>>";
         var name = "Tg" + (++transparencyGroups).ToString(CultureInfo.InvariantCulture);
         effectXObjects.Add((name, Form(content, Box(box, CoreIdml.Matrix.Identity), group)));
         return name;
@@ -124,6 +160,7 @@ internal sealed partial class PdfDocumentBuilder
     /// <summary>A mask dictionary whose group (a DeviceGray form) is <paramref name="content"/>; black outside it.</summary>
     private int LuminosityMask(ContentBuilder content, string box)
     {
+        RequireNoTransparency("effects (shadows, glows, feathers)");
         var form = Form(content, box, "<</Type /Group /S /Transparency /CS /DeviceGray>>");
         var number = writer.Reserve();
         writer.WriteObject(number, $"<</Type /Mask /S /Luminosity /G {Ref(form)} /BC [0]>>");

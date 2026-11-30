@@ -15,13 +15,16 @@ namespace CoreIdml.Pdf.Layout;
 /// </summary>
 internal sealed record ParagraphRule(
     double Weight, double Offset, bool TextColor, ResolvedColor? Color, double Tint, string Type, ResolvedColor? Gap,
-    bool TextWidth, double LeftIndent, double RightIndent, bool KeepInFrame)
+    bool TextWidth, double LeftIndent, double RightIndent, bool KeepInFrame, bool Overprint = false)
 {
-    /// <summary>The rule's colour for text filled with <paramref name="fill"/>; null draws nothing.</summary>
+    /// <summary>
+    /// The rule's colour for text filled with <paramref name="fill"/>, overprinting as the rule says
+    /// (<c>RuleAboveOverprint</c>, <c>RuleBelowOverprint</c>); null draws nothing.
+    /// </summary>
     public ResolvedColor? ColorFor(ResolvedColor? fill)
     {
         var color = TextColor ? fill : Color;
-        return color is not null && Tint >= 0 ? color.WithTint(Tint) : color;
+        return (color is not null && Tint >= 0 ? color.WithTint(Tint) : color) is { } rule ? rule with { Overprint = Overprint } : null;
     }
 
     /// <summary>
@@ -118,11 +121,12 @@ internal static class ParagraphDecorations
             textColor ? null : swatches.ResolveColor(colorReference),
             Values.Number(get(prefix + "Tint"), -1),
             get(prefix + "Type") ?? "StrokeStyle/$ID/Solid",
-            Tinted(swatches.ResolveColor(get(prefix + "GapColor")), get(prefix + "GapTint")),
+            Overprinted(Tinted(swatches.ResolveColor(get(prefix + "GapColor")), get(prefix + "GapTint")), get(prefix + "GapOverprint")),
             get(prefix + "Width") == "TextWidth",
             Values.Number(get(prefix + "LeftIndent"), 0),
             Values.Number(get(prefix + "RightIndent"), 0),
-            prefix == "RuleAbove" && get("KeepRuleAboveInFrame") == "true");
+            prefix == "RuleAbove" && get("KeepRuleAboveInFrame") == "true",
+            get(prefix + "Overprint") == "true");
     }
 
     /// <summary>
@@ -136,7 +140,7 @@ internal static class ParagraphDecorations
         {
             return null;
         }
-        return new ParagraphShading(color, Placement(get, "ParagraphShading"), get("ParagraphShadingClipToFrame") == "true");
+        return new ParagraphShading(Overprinted(color, get("ParagraphShadingOverprint"))!, Placement(get, "ParagraphShading"), get("ParagraphShadingClipToFrame") == "true");
     }
 
     /// <summary>A paragraph border; null when it is off, has no colour or no side with a weight.</summary>
@@ -155,9 +159,9 @@ internal static class ParagraphDecorations
         }
         return new ParagraphBorder(
             weights,
-            color,
+            Overprinted(color, get(Prefix + "Overprint"))!,
             get(Prefix + "Type") ?? "StrokeStyle/$ID/Solid",
-            Tinted(swatches.ResolveColor(get(Prefix + "GapColor")), get(Prefix + "GapTint")),
+            Overprinted(Tinted(swatches.ResolveColor(get(Prefix + "GapColor")), get(Prefix + "GapTint")), get(Prefix + "GapOverprint")),
             Placement(get, Prefix),
             get(Prefix + "DisplayIfSplits") == "true",
             get("MergeConsecutiveParaBorders") != "false",
@@ -180,6 +184,14 @@ internal static class ParagraphDecorations
             get(prefix + "TopOrigin") ?? "AscentTopOrigin",
             get(prefix + "BottomOrigin") ?? "DescentBottomOrigin");
     }
+
+    /// <summary>
+    /// A colour with the overprint attribute that goes with it (<c>RuleAboveOverprint</c>, <c>ParagraphBorderOverprint</c>,
+    /// <c>ParagraphShadingOverprint</c>, the gap ones: names as [No paragraph style] lists them in 03-color-overprint's
+    /// Styles.xml; their effect is from memory, no sample turns them on).
+    /// </summary>
+    private static ResolvedColor? Overprinted(ResolvedColor? color, string? overprint) =>
+        color is not null && overprint == "true" ? color with { Overprint = true } : color;
 
     private static ResolvedColor? Tinted(ResolvedColor? color, string? tint) =>
         color is not null && Values.Number(tint, -1) is var percent and >= 0 ? color.WithTint(percent) : color;

@@ -54,8 +54,14 @@ the spec, or already in the document for `idml_apply`) before use.
 
 ## `colors`
 
-`{ "name": "Brand", "cmyk": [75, 45, 0, 10] }` (percent), or `"rgb": [0, 102, 204]` (0-255), or `"hex": "#0066CC"`;
-exactly one. `Black`, `Paper`, `Registration` and `None` always exist.
+`{ "name": "Brand", "cmyk": [75, 45, 0, 10] }` (percent), or `"rgb": [0, 102, 204]` (0-255), or `"hex": "#0066CC"`,
+or `"lab": [50, 74, 48]` (L 0-100, a and b -128 to 127); exactly one. `Black`, `Paper`, `Registration` and `None`
+always exist.
+
+`"spot": true` makes a spot colour: an ink of its own, printed on a plate of its own, as a Pantone ink is
+(`{ "name": "PANTONE 185 C", "spot": true, "lab": [50, 74, 48] }`). The values are its alternate, what screens and
+process printing show; the PDF writes it as a Separation of that ink, and its tints as tints of the ink. Use spot
+colours only when the job is printed with that ink: each one costs a plate.
 
 ## `gradients`
 

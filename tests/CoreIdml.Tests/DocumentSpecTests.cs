@@ -164,7 +164,7 @@ public class DocumentSpecTests
             """
             The spec has 9 errors; nothing was created:
             - page: Unknown page size 'B9'. Use A3, A4, A5, Letter, Legal or width/height.
-            - colors[0]: Colour 'Brand' needs cmyk, rgb or hex.
+            - colors[0]: Colour 'Brand' needs cmyk, rgb, lab or hex.
             - paragraphStyles[0]: Unknown paragraph style 'Nope'.
             - paragraphStyles[0]: Unknown align 'middle'. Use left, center, right, justify or justifyAll.
             - pages[0].items[0]: Unknown swatch 'Accent'. Declare it in colors first.

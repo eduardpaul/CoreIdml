@@ -49,6 +49,7 @@ public static partial class IdmlJson
             summary.CharacterStyles = document.Styles.CharacterStyles.Select(style => style.DisplayName).ToList();
             summary.ObjectStyles = document.Styles.ObjectStyles.Select(style => style.DisplayName).ToList();
             summary.Swatches = document.Swatches.All.Select(swatch => swatch.Name).Where(name => !string.IsNullOrEmpty(name) && name != "$ID/").ToList();
+            summary.SpotInks = document.Swatches.SpotInks is { Count: > 0 } spotInks ? [.. spotInks] : null;
             summary.Layers = document.Layers.All.Select(layer => layer.Name).ToList();
             summary.Tags = document.Tags.Names.ToList();
             summary.Fonts = document.UsedFontFamilies.ToList();

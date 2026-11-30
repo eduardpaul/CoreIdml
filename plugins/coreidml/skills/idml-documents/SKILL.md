@@ -85,7 +85,11 @@ Common mistakes:
 
 For print: set `page.bleed` (3 mm usual) and extend edge-to-edge backgrounds into it (`x: -3`, `y: -3` in mm, 6 mm
 wider and taller than the page); use `cmyk` colours; keep text inside the margins. `idml_to_pdf` with
-`includeBleed: true` exports pages with that bleed around the trim (TrimBox), as InDesign's Use Document Bleed Settings.
+`includeBleed: true` exports pages with that bleed around the trim (TrimBox), as InDesign's Use Document Bleed Settings;
+`printerMarks: ["all"]` adds crop, bleed and registration marks, colour bars and page information. A spot ink (a
+Pantone colour) is a colour with `spot: true`; use one only when the job prints that ink. For a print shop that asks
+for PDF/X: `pdfX: "X-4"` with `outputProfile` (their CMYK .icc; none is bundled, ask for it); RGB colours and images are
+tagged with a built-in sRGB profile (`rgbProfile` only if they ask for another); `"X-1a"` is refused for documents with transparency or RGB.
 Hyperlinks, cross-references and bookmarks become PDF links and the outline; `includeHyperlinks: false` and
 `includeBookmarks: false` leave them out.
 

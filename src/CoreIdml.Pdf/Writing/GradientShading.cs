@@ -18,25 +18,37 @@ namespace CoreIdml.Pdf.Writing;
 /// 3.10628</c>; at 80%: forwards, the same N).</item>
 /// </list>
 /// InDesign writes the stops' inks as a DeviceN space. Here process stops are DeviceCMYK, which renders the same; a
-/// gradient with an RGB or Lab stop is DeviceRGB. Spot stops are their process (alternate) values, like other swatches.
-/// Between two different inks (two spots, or a spot and process inks) DeviceN mixes the inks' alternates
-/// multiplicatively (1 − (1 − a)(1 − b) per CMYK component, the tint transform InDesign writes for "G Spot"), which is
-/// not linear in CMYK: such a span is split into <see cref="MixedInkPieces"/> linear pieces sampled from that mix.
+/// gradient with an RGB or Lab stop is DeviceRGB. A gradient with spot inks (spot colours, their tints, mixed inks,
+/// with CMYK alternates) and process CMYK stops is a DeviceN space of those inks, as InDesign writes "G Spot" (spot
+/// orange to spot teal: <c>[/DeviceN [/Spot#20Orange /Spot#20Teal] /DeviceCMYK ...]</c>, <c>/C0 [1 0]</c>, <c>/C1
+/// [0 1]</c>): the stops are ink tints (<see cref="Inks"/>) and the space's tint transform mixes them. The order of the
+/// inks when spots and process inks meet in one gradient (spots first, then the process inks) is from memory: the
+/// samples have spot-only and process-only gradients. Otherwise spot stops are their process (alternate) values;
+/// between two different inks DeviceN would mix the alternates multiplicatively (1 − (1 − a)(1 − b) per CMYK
+/// component), which is not linear in CMYK: such a span is split into <see cref="MixedInkPieces"/> linear pieces
+/// sampled from that mix.
 /// </summary>
 internal sealed class GradientShading
 {
     /// <summary>Linear pieces approximating a span between two different inks (error below 0.1% of full ink).</summary>
     internal const int MixedInkPieces = 16;
 
-    private GradientShading(bool radial, ColorSpaceKind space, IReadOnlyList<double> bounds, IReadOnlyList<Segment> segments)
+    private GradientShading(bool radial, ColorSpaceKind space, IReadOnlyList<double> bounds, IReadOnlyList<Segment> segments, IReadOnlyList<ColorInk>? inks)
     {
         Radial = radial;
         Space = space;
         Bounds = bounds;
         Segments = segments;
+        Inks = inks;
     }
 
     public bool Radial { get; }
+
+    /// <summary>
+    /// The inks of a DeviceN gradient (spot inks, then process inks), or null for a device colour space: the
+    /// segments' colours are then the inks' tints.
+    /// </summary>
+    public IReadOnlyList<ColorInk>? Inks { get; }
 
     /// <summary>The colour space of the stops (DeviceGray, DeviceRGB or DeviceCMYK).</summary>
     public ColorSpaceKind Space { get; }
@@ -58,8 +70,13 @@ internal sealed class GradientShading
         var stops = gradient.Stops;
         var spaces = stops.Select(stop => stop.Color.Space).Distinct().ToList();
         var space = spaces.Count == 1 ? spaces[0] : ColorSpaceKind.Rgb;
+        var inks = InkSpace(stops);
         IReadOnlyList<double> Components(ResolvedGradientStop stop)
         {
+            if (inks is not null)
+            {
+                return InkTints(stop.Color, inks);
+            }
             if (stop.Color.Space == space)
             {
                 return stop.Color.Components;
@@ -90,7 +107,7 @@ internal sealed class GradientShading
             var a = Components(stops[i - 1]);
             var b = Components(stops[i]);
             var midpoint = Math.Clamp(stops[i].Midpoint, 0.01, 0.99);
-            if (space == ColorSpaceKind.Cmyk && stops[i - 1].SpotInk != stops[i].SpotInk)
+            if (inks is null && space == ColorSpaceKind.Cmyk && stops[i - 1].SpotInk != stops[i].SpotInk)
             {
                 for (var piece = 1; piece <= MixedInkPieces; piece++)
                 {
@@ -111,9 +128,85 @@ internal sealed class GradientShading
         }
         // The last segment ends at the domain's end, which is not a bound.
         bounds.RemoveAt(bounds.Count - 1);
-        return new GradientShading(gradient.Type == GradientType.Radial, space, bounds, segments);
+        return new GradientShading(gradient.Type == GradientType.Radial, space, bounds, segments, inks);
 
         static Segment Constant(IReadOnlyList<double> color) => new(color, color, 1, false);
+    }
+
+    /// <summary>
+    /// The inks of a gradient that has spot inks, all with CMYK alternates, and otherwise process CMYK stops: its spot
+    /// inks in order of appearance, then the process inks any stop uses. Null for any other gradient.
+    /// </summary>
+    private static List<ColorInk>? InkSpace(IReadOnlyList<ResolvedGradientStop> stops)
+    {
+        static bool Usable(ResolvedColor color) => color.Inks is { Count: > 0 } inks
+            ? color.InkTints?.Count == inks.Count
+                && inks.All(ink => ink.IsProcess || (ink.Name != "All" && ink.Alternate.Space == ColorSpaceKind.Cmyk && ink.Alternate.Lab is null))
+            : color.Space == ColorSpaceKind.Cmyk;
+        if (!stops.Any(stop => stop.Color.Inks is { Count: > 0 }) || !stops.All(stop => Usable(stop.Color)))
+        {
+            return null;
+        }
+        var spots = new List<ColorInk>();
+        var process = new bool[4];
+        foreach (var stop in stops)
+        {
+            if (stop.Color.Inks is { } inks)
+            {
+                foreach (var ink in inks)
+                {
+                    if (ink.IsProcess)
+                    {
+                        process[ProcessIndex(ink)] = true;
+                    }
+                    else if (!spots.Any(spot => spot.Name == ink.Name))
+                    {
+                        spots.Add(ink);
+                    }
+                }
+            }
+            else
+            {
+                for (var k = 0; k < 4; k++)
+                {
+                    process[k] |= stop.Color.Components[k] > 0;
+                }
+            }
+        }
+        spots.AddRange(ColorInk.ProcessInks.Where((_, k) => process[k]));
+        return spots;
+    }
+
+    private static int ProcessIndex(ColorInk ink) => ink.Name switch
+    {
+        "Cyan" => 0,
+        "Magenta" => 1,
+        "Yellow" => 2,
+        _ => 3,
+    };
+
+    /// <summary>A stop colour as tints of the gradient's <paramref name="inks"/>.</summary>
+    private static double[] InkTints(ResolvedColor color, List<ColorInk> inks)
+    {
+        var tints = new double[inks.Count];
+        for (var i = 0; i < inks.Count; i++)
+        {
+            if (color.Inks is { } own)
+            {
+                for (var j = 0; j < own.Count; j++)
+                {
+                    if (own[j].Name == inks[i].Name && own[j].IsProcess == inks[i].IsProcess)
+                    {
+                        tints[i] = color.InkTints![j];
+                    }
+                }
+            }
+            else if (inks[i].IsProcess)
+            {
+                tints[i] = color.Components[ProcessIndex(inks[i])];
+            }
+        }
+        return tints;
     }
 
     /// <summary>The exponent that puts half of the change at <paramref name="midpoint"/> (0.5 ≤ m &lt; 1).</summary>
@@ -134,11 +227,14 @@ internal sealed class GradientShading
     internal static double[] MixInks(IReadOnlyList<double> a, IReadOnlyList<double> b, double s) =>
         a.Select((value, k) => 1 - ((1 - ((1 - s) * value)) * (1 - (s * b[k])))).ToArray();
 
-    /// <summary>The shading dictionary, functions inline.</summary>
-    public string ToPdf()
+    /// <summary>
+    /// The shading dictionary, functions inline, in <paramref name="colorSpace"/> when given (a reference to the
+    /// DeviceN space of <see cref="Inks"/>, or the ICCBased RGB space of a PDF/X-4 export), else its device space.
+    /// </summary>
+    public string ToPdf(string? colorSpace = null)
     {
         var builder = new StringBuilder();
-        var colorSpace = Space switch
+        colorSpace ??= Space switch
         {
             ColorSpaceKind.Gray => "/DeviceGray",
             ColorSpaceKind.Rgb => "/DeviceRGB",

@@ -120,6 +120,15 @@ public sealed class ColorSpec
 
     /// <summary>"#RRGGBB".</summary>
     public string? Hex { get; set; }
+
+    /// <summary>CIE L*a*b*: L 0-100, a and b -128 to 127 (a colour-book ink such as a Pantone colour is defined in Lab).</summary>
+    public double[]? Lab { get; set; }
+
+    /// <summary>
+    /// A spot colour: an ink of its own, printed on its own plate (a PDF Separation); the colour values are its
+    /// alternate. Default false (a process colour).
+    /// </summary>
+    public bool? Spot { get; set; }
 }
 
 public sealed class GradientSpec

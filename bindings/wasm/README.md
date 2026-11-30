@@ -123,7 +123,7 @@ them.
 | `apply(spec)` | Adds the colours, styles and pages of a spec to the document. |
 | **Saving** | |
 | `save()` | The document as the bytes of an .idml file. |
-| `exportPdfBytes(options?)` | Renders a PDF: `{ pdf, report }`. |
+| `exportPdfBytes(options?)` | Renders a PDF: `{ pdf, report }`. For print: `printerMarks: ['all']`, and `pdfX: 'X-4'` with `outputProfileBase64` (the printing condition's CMYK ICC profile, yours to supply) (RGB content is tagged with a built-in sRGB profile, or with `rgbProfileBase64`). |
 | **Package parts** | |
 | `info()` | The parts of the package and the manifest (`domVersion`, `parts`, `spreads`, `masterSpreads`, `stories`). |
 | `readPart(path)`, `readText(path)` | One part (e.g. `'Stories/Story_u188.xml'`) as bytes or text, exactly as it would be saved now. |

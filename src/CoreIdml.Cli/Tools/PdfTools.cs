@@ -38,6 +38,14 @@ internal static partial class PdfTools
                 """ "maxImageDpi":{"type":"number","exclusiveMinimum":0,"description":"Downsample images above this placed resolution; default off"},""" +
                 """ "jpegQuality":{"type":"integer","minimum":1,"maximum":100,"description":"For maxImageDpi; default 85"},""" +
                 """ "includeBleed":{"type":"boolean","description":"Pages with the document's bleed around the trim size (TrimBox, BleedBox); default false: trim size"},""" +
+                """ "printerMarks":{"type":"array","items":{"type":"string","enum":["all","crop","bleed","registration","colorBars","pageInformation"]},"description":"Printer's marks around the trim, as InDesign draws them (the page grows to hold them); with includeBleed for bleed marks at the bleed. Default none"},""" +
+                """ "markWeight":{"type":"number","exclusiveMinimum":0,"description":"Printer's marks weight in pt; default 0.25"},""" +
+                """ "markOffset":{"type":"number","minimum":0,"description":"Crop marks' distance from the trim in pt; default 6"},""" +
+                """ "pdfX":{"type":"string","enum":["X-4","X-1a"],"description":"PDF/X for print: output intent, PDF/X metadata, fonts embedded. X-4 keeps transparency; X-1a (PDF/X-1a:2001) refuses documents that need transparency flattening or RGB/Lab conversion. Needs outputProfile"},""" +
+                """ "outputProfile":{"type":"string","description":"PDF/X: absolute path of the CMYK ICC profile of the printing condition (from the printer); none is bundled"},""" +
+                """ "outputCondition":{"type":"string","description":"PDF/X: printing condition name; default the profile's description"},""" +
+                """ "outputConditionIdentifier":{"type":"string","description":"PDF/X: registered condition identifier, e.g. CGATS TR 001, FOGRA39; default outputCondition"},""" +
+                """ "rgbProfile":{"type":"string","description":"PDF/X-4: absolute path of an RGB ICC profile for RGB colours and images; default a built-in sRGB profile"},""" +
                 """ "includeHyperlinks":{"type":"boolean","description":"Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors); default true"},""" +
                 """ "includeBookmarks":{"type":"boolean","description":"The document's bookmarks as the PDF outline; default true"},""" +
                 """ "options":{"type":"object","description":"More options as in the C API's idml_export_pdf (1-based pages)"}"""),
@@ -337,6 +345,52 @@ internal static partial class PdfTools
         if (args.OptionalBool("includeBleed") is { } bleed)
         {
             options.IncludeBleed = bleed;
+        }
+        if (args.Has("printerMarks"))
+        {
+            try
+            {
+                options.PrinterMarks = PdfJson.ParsePrinterMarks(args.Strings("printerMarks"));
+            }
+            catch (ArgumentException exception)
+            {
+                throw ToolException.Invalid(exception.Message);
+            }
+        }
+        if (args.OptionalDouble("markWeight") is { } markWeight)
+        {
+            options.MarkWeight = markWeight > 0 ? markWeight : throw ToolException.Invalid("markWeight must be positive.");
+        }
+        if (args.OptionalDouble("markOffset") is { } markOffset)
+        {
+            options.MarkOffset = markOffset >= 0 ? markOffset : throw ToolException.Invalid("markOffset must not be negative.");
+        }
+        if (args.OptionalString("pdfX") is { } pdfX)
+        {
+            try
+            {
+                options.PdfX = PdfJson.ParsePdfX(pdfX);
+            }
+            catch (ArgumentException exception)
+            {
+                throw ToolException.Invalid(exception.Message);
+            }
+        }
+        if (args.Has("outputProfile"))
+        {
+            options.OutputProfilePath = args.ExistingFile("outputProfile");
+        }
+        if (args.OptionalString("outputCondition") is { } condition)
+        {
+            options.OutputCondition = condition;
+        }
+        if (args.OptionalString("outputConditionIdentifier") is { } conditionIdentifier)
+        {
+            options.OutputConditionIdentifier = conditionIdentifier;
+        }
+        if (args.Has("rgbProfile"))
+        {
+            options.RgbProfilePath = args.ExistingFile("rgbProfile");
         }
         if (args.OptionalBool("includeHyperlinks") is { } hyperlinks)
         {

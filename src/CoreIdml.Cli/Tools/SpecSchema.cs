@@ -35,7 +35,9 @@ internal static class SpecSchema
             "name":{"type":"string"},
             "cmyk":{"type":"array","items":{"type":"number","minimum":0,"maximum":100},"minItems":4,"maxItems":4},
             "rgb":{"type":"array","items":{"type":"number","minimum":0,"maximum":255},"minItems":3,"maxItems":3},
-            "hex":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"}}}},
+            "hex":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"},
+            "lab":{"type":"array","items":{"type":"number","minimum":-128,"maximum":127},"minItems":3,"maxItems":3,"description":"L 0-100, a and b -128 to 127"},
+            "spot":{"type":"boolean","description":"A spot colour: its own ink and plate (a PDF Separation), the values its alternate. Default false (process)"}}}},
           "gradients":{"type":"array","description":"Gradient swatches, after colors: use the name as fill, stroke or text color","items":{"type":"object","required":["name","stops"],"properties":{
             "name":{"type":"string"},"type":{"type":"string","enum":["linear","radial"],"description":"Default linear"},
             "stops":{"type":"array","minItems":2,"items":{"type":"object","required":["color"],"properties":{

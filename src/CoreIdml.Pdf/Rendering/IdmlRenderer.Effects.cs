@@ -119,7 +119,7 @@ internal sealed partial class IdmlRenderer
             return;
         }
 
-        var group = new ContentBuilder();
+        var group = new ContentBuilder(content.Document);
         var outer = formMatrix;
         formMatrix = device;
         draw(group);
@@ -146,7 +146,7 @@ internal sealed partial class IdmlRenderer
         // A second mask wraps the group in another one.
         for (var i = masks.Count - 1; i >= 1; i--)
         {
-            var wrap = new ContentBuilder();
+            var wrap = new ContentBuilder(content.Document);
             wrap.Save();
             MaskedState(wrap, 1, "Normal", masks[i]);
             wrap.XObject(name).Restore();

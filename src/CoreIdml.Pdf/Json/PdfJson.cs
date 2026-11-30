@@ -32,6 +32,38 @@ public sealed class PdfExportOptionsSpec
     /// <summary>Pages with the document's bleed around the trim (TrimBox); default false, trim-size pages.</summary>
     public bool? IncludeBleed { get; set; }
 
+    /// <summary>
+    /// Printer's marks: any of "crop", "bleed", "registration", "colorBars", "pageInformation", or "all"; default none.
+    /// </summary>
+    public List<string>? PrinterMarks { get; set; }
+
+    /// <summary>Weight of the printer's marks in points; default 0.25.</summary>
+    public double? MarkWeight { get; set; }
+
+    /// <summary>Distance of the crop marks from the trim in points; default 6.</summary>
+    public double? MarkOffset { get; set; }
+
+    /// <summary>PDF/X: "X-4" or "X-1a" (PDF/X-1a:2001); default none. Needs outputProfile.</summary>
+    public string? PdfX { get; set; }
+
+    /// <summary>Path of the CMYK ICC profile of the printing condition (the PDF/X output intent).</summary>
+    public string? OutputProfile { get; set; }
+
+    /// <summary>The output profile's bytes in base64, instead of a path (WebAssembly, apps without files).</summary>
+    public string? OutputProfileBase64 { get; set; }
+
+    /// <summary>The printing condition's name (output intent /Info); default the profile's description.</summary>
+    public string? OutputCondition { get; set; }
+
+    /// <summary>The printing condition's registered identifier ("CGATS TR 001", "FOGRA39"); default outputCondition.</summary>
+    public string? OutputConditionIdentifier { get; set; }
+
+    /// <summary>PDF/X-4: path of the RGB ICC profile RGB colours and images are tagged with; default the built-in sRGB.</summary>
+    public string? RgbProfile { get; set; }
+
+    /// <summary>The RGB profile's bytes in base64, instead of a path.</summary>
+    public string? RgbProfileBase64 { get; set; }
+
     /// <summary>Link annotations for hyperlinks and cross-references; default true.</summary>
     public bool? IncludeHyperlinks { get; set; }
 
@@ -160,6 +192,16 @@ public static class PdfJson
             Title = spec.Title,
             MaxImageDpi = spec.MaxImageDpi is > 0 ? spec.MaxImageDpi : null,
             JpegQuality = Math.Clamp(spec.JpegQuality ?? 85, 1, 100),
+            PrinterMarks = ParsePrinterMarks(spec.PrinterMarks),
+            MarkWeight = spec.MarkWeight is > 0 ? spec.MarkWeight.Value : 0.25,
+            MarkOffset = spec.MarkOffset is >= 0 ? spec.MarkOffset.Value : 6,
+            PdfX = ParsePdfX(spec.PdfX),
+            OutputProfilePath = spec.OutputProfile,
+            OutputProfile = spec.OutputProfileBase64 is { Length: > 0 } outputProfile ? Convert.FromBase64String(outputProfile) : null,
+            OutputCondition = spec.OutputCondition,
+            OutputConditionIdentifier = spec.OutputConditionIdentifier,
+            RgbProfilePath = spec.RgbProfile,
+            RgbProfile = spec.RgbProfileBase64 is { Length: > 0 } rgbProfile ? Convert.FromBase64String(rgbProfile) : null,
         };
         options.Fonts.UseSystemFonts = spec.UseSystemFonts ?? true;
         foreach (var directory in spec.FontDirectories ?? [])
@@ -184,6 +226,42 @@ public static class PdfJson
         }
         return options;
     }
+
+    /// <summary>
+    /// Printer's marks from their names ("crop", "bleed", "registration", "colorBars", "pageInformation", "all"; case
+    /// and dashes ignored).
+    /// </summary>
+    public static PrinterMarks ParsePrinterMarks(IEnumerable<string>? names)
+    {
+        var marks = PrinterMarks.None;
+        foreach (var name in names ?? [])
+        {
+            marks |= name.Replace("-", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal).ToLowerInvariant() switch
+            {
+                "crop" or "cropmarks" => PrinterMarks.Crop,
+                "bleed" or "bleedmarks" => PrinterMarks.Bleed,
+                "registration" or "registrationmarks" => PrinterMarks.Registration,
+                "colorbars" or "colourbars" => PrinterMarks.ColorBars,
+                "pageinformation" or "pageinfo" => PrinterMarks.PageInformation,
+                "all" => PrinterMarks.All,
+                "none" or "" => PrinterMarks.None,
+                _ => throw new ArgumentException($"Unknown printer's mark '{name}'. Use crop, bleed, registration, colorBars, pageInformation or all."),
+            };
+        }
+        return marks;
+    }
+
+    /// <summary>A PDF/X standard from its name: "X-4" (or "PDF/X-4"), "X-1a" (or "PDF/X-1a:2001"), "none".</summary>
+    public static PdfXStandard ParsePdfX(string? name) =>
+        (name ?? string.Empty).Replace("PDF/", string.Empty, StringComparison.OrdinalIgnoreCase).Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace(":2001", string.Empty, StringComparison.Ordinal).Replace(":2008", string.Empty, StringComparison.Ordinal).Replace(":2010", string.Empty, StringComparison.Ordinal)
+            .Trim().ToLowerInvariant() switch
+        {
+            "" or "none" => PdfXStandard.None,
+            "x4" or "pdfx4" => PdfXStandard.PdfX4,
+            "x1a" or "pdfx1a" => PdfXStandard.PdfX1a2001,
+            _ => throw new ArgumentException($"Unknown PDF/X standard '{name}'. Use X-4 or X-1a."),
+        };
 
     public static PdfImportOptions ParseImportOptions(string? json)
     {

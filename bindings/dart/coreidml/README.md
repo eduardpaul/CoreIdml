@@ -182,6 +182,8 @@ report['missingFonts'];
 | `documentPath` | Where the .idml is, so that relative links and its `Links` folder resolve. |
 | `maxImageDpi`, `jpegQuality` | Downsampling and compression of images. |
 | `includeBleed` | Pages with the document's bleed around the trim size (TrimBox inside the MediaBox); default false. |
+| `pdfX`, `outputProfile`, `outputCondition`, `outputConditionIdentifier`, `rgbProfile` | PDF/X-4 or PDF/X-1a:2001 (`"X-4"`, `"X-1a"`) with the printing condition's CMYK ICC profile as the output intent (you supply it: none is bundled; `outputProfileBase64` for bytes); RGB content in PDF/X-4 is tagged with a built-in sRGB profile, or with `rgbProfile`. PDF/X-1a refuses documents that need transparency flattening or RGB/Lab conversion. |
+| `printerMarks`, `markWeight`, `markOffset` | Printer's marks as InDesign draws them (`["all"]` or any of `crop`, `bleed`, `registration`, `colorBars`, `pageInformation`), on a page enlarged to hold them; weight (default 0.25 pt) and crop marks' distance from the trim (default 6 pt). |
 | `includeHyperlinks` | Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors); default true. |
 | `includeBookmarks` | The document's bookmarks as the PDF outline; default true. |
 

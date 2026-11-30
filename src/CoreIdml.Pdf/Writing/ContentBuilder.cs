@@ -7,12 +7,31 @@ namespace CoreIdml.Pdf.Writing;
 
 /// <summary>
 /// Builds a page content stream (PDF operators) with invariant number formatting, and tracks the current
-/// transformation matrix through <see cref="Save"/>, <see cref="Restore"/> and <see cref="Transform"/>.
+/// transformation matrix through <see cref="Save"/>, <see cref="Restore"/> and <see cref="Transform"/>, and whether
+/// painting overprints (<see cref="Overprint"/>).
 /// </summary>
 internal sealed class ContentBuilder
 {
     private readonly StringBuilder builder = new();
-    private readonly Stack<CoreIdml.Matrix> savedMatrices = new();
+    private readonly Stack<(CoreIdml.Matrix Matrix, bool Overprint)> saved = new();
+
+    // Whether the overprint parameters in effect overprint. A page starts knocking out (the PDF default), and so does a
+    // form: it inherits its caller's state, and XObject() knocks out before drawing one.
+    private bool overprint;
+
+    /// <summary>
+    /// Creates a content stream. With <paramref name="document"/>, a colour that is not a device colour (a spot colour,
+    /// a mixed ink, a Lab colour: see <see cref="PdfDocumentBuilder.ColorSpace"/>) is selected in its own space and
+    /// overprinting paints set the overprint parameters; without it such colours are drawn by their process
+    /// equivalent and nothing overprints.
+    /// </summary>
+    public ContentBuilder(PdfDocumentBuilder? document = null)
+    {
+        Document = document;
+    }
+
+    /// <summary>The document this stream's resources belong to, for the streams of forms drawn into it.</summary>
+    public PdfDocumentBuilder? Document { get; }
 
     public int Length => builder.Length;
 
@@ -32,17 +51,33 @@ internal sealed class ContentBuilder
 
     public ContentBuilder Save()
     {
-        savedMatrices.Push(CurrentMatrix);
+        saved.Push((CurrentMatrix, overprint));
         return Raw("q");
     }
 
     public ContentBuilder Restore()
     {
-        if (savedMatrices.Count > 0)
+        if (saved.Count > 0)
         {
-            CurrentMatrix = savedMatrices.Pop();
+            (CurrentMatrix, overprint) = saved.Pop();
         }
         return Raw("Q");
+    }
+
+    /// <summary>
+    /// Makes the next paints overprint or knock out, setting the overprint parameters only when they change, as
+    /// InDesign does: one ExtGState with <c>/OP true /op true /OPM 1</c> before an overprinting fill, stroke or text and
+    /// one with <c>/OP false /op false /OPM 1</c> before the next paint that knocks out (03-color-overprint, every page).
+    /// A no-op without a document.
+    /// </summary>
+    public ContentBuilder Overprint(bool on)
+    {
+        if (Document is null || overprint == on)
+        {
+            return this;
+        }
+        overprint = on;
+        return GraphicsState(Document.OverprintState(on));
     }
 
     public ContentBuilder Transform(CoreIdml.Matrix m)
@@ -51,11 +86,12 @@ internal sealed class ContentBuilder
         return Raw($"{Number(m.A)} {Number(m.B)} {Number(m.C)} {Number(m.D)} {Number(m.Tx)} {Number(m.Ty)} cm");
     }
 
-    /// <summary>Paints a shading resource over the current clip (<c>sh</c>).</summary>
-    public ContentBuilder PaintShading(string name) => Raw(Name(name) + " sh");
+    /// <summary>Paints a shading resource over the current clip (<c>sh</c>), overprinting or not.</summary>
+    public ContentBuilder PaintShading(string name, bool overprint = false) => Overprint(overprint).Raw(Name(name) + " sh");
 
-    /// <summary>Selects a pattern resource as the fill or stroke colour.</summary>
-    public ContentBuilder PatternColor(string name, bool stroke) => Raw(stroke ? $"/Pattern CS {Name(name)} SCN" : $"/Pattern cs {Name(name)} scn");
+    /// <summary>Selects a pattern resource as the fill or stroke colour, for a paint that overprints or not.</summary>
+    public ContentBuilder PatternColor(string name, bool stroke, bool overprint = false) =>
+        Overprint(overprint).Raw(stroke ? $"/Pattern CS {Name(name)} SCN" : $"/Pattern cs {Name(name)} scn");
 
     public ContentBuilder MoveTo(double x, double y) => Raw($"{Number(x)} {Number(y)} m");
 
@@ -80,9 +116,18 @@ internal sealed class ContentBuilder
     public ContentBuilder Dash(IReadOnlyList<double> pattern, double phase = 0) =>
         Raw("[" + string.Join(' ', pattern.Select(Number)) + "] " + Number(phase) + " d");
 
-    public ContentBuilder FillColor(ResolvedColor color) => Raw(ColorOperator(color, stroke: false));
+    /// <summary>Selects the fill colour, and whether the paints that use it overprint (<see cref="Overprints"/>).</summary>
+    public ContentBuilder FillColor(ResolvedColor color) => Overprint(Overprints(color)).Raw(ColorOperator(color, stroke: false));
 
-    public ContentBuilder StrokeColor(ResolvedColor color) => Raw(ColorOperator(color, stroke: true));
+    /// <summary>Selects the stroke colour, and whether the paints that use it overprint (<see cref="Overprints"/>).</summary>
+    public ContentBuilder StrokeColor(ResolvedColor color) => Overprint(Overprints(color)).Raw(ColorOperator(color, stroke: true));
+
+    /// <summary>
+    /// Whether a paint in <paramref name="color"/> overprints: its own overprint attribute
+    /// (<see cref="ResolvedColor.Overprint"/>), or the [Black] swatch at 100% when the document overprints black
+    /// (<see cref="PdfDocumentBuilder.OverprintBlack"/>).
+    /// </summary>
+    private bool Overprints(ResolvedColor color) => color.Overprint || (color.IsBlackSwatch && Document?.OverprintBlack == true);
 
     public ContentBuilder Fill(bool evenOdd = false) => Raw(evenOdd ? "f*" : "f");
 
@@ -96,10 +141,23 @@ internal sealed class ContentBuilder
 
     public ContentBuilder GraphicsState(string name) => Raw(Name(name) + " gs");
 
-    public ContentBuilder XObject(string name) => Raw(Name(name) + " Do");
+    /// <summary>Draws an image or form; it does not overprint (a form sets its own overprint parameters).</summary>
+    public ContentBuilder XObject(string name) => Overprint(false).Raw(Name(name) + " Do");
 
-    public static string ColorOperator(ResolvedColor color, bool stroke)
+    /// <summary>
+    /// The operators that select <paramref name="color"/>: a device colour by <c>g</c>, <c>rg</c> or <c>k</c>; a spot
+    /// colour or mixed ink as its tints in its Separation or DeviceN space (<c>/CS0 cs 0.4 scn</c>), a Lab colour as its
+    /// L*a*b* values in the Lab space (<c>/CS0 cs 50 70 50 sc</c>), as InDesign writes them (03-color-swatches p1, p3,
+    /// p4).
+    /// </summary>
+    public string ColorOperator(ResolvedColor color, bool stroke)
     {
+        if (Document?.ColorSpace(color) is { } space)
+        {
+            var tints = color.Inks is not null ? color.InkTints! : color.Lab ?? color.Components;
+            var select = color.Inks is not null ? "scn" : "sc";
+            return $"{Name(space)} {(stroke ? "CS" : "cs")} {string.Join(' ', tints.Select(Number))} {(stroke ? select.ToUpperInvariant() : select)}";
+        }
         var values = string.Join(' ', color.Components.Select(Number));
         var op = color.Space switch
         {

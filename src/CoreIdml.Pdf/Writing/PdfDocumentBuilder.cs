@@ -34,9 +34,9 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     private readonly Dictionary<string, Task<PreparedImage?>> prefetched = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource prefetchCancellation = new();
 
-    public PdfDocumentBuilder(Stream output, bool compress)
+    public PdfDocumentBuilder(Stream output, bool compress, string version = "1.7")
     {
-        writer = new PdfObjectWriter(output);
+        writer = new PdfObjectWriter(output, version);
         this.compress = compress;
         pagesObject = writer.Reserve();
         resourcesObject = writer.Reserve();
@@ -52,6 +52,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         {
             return cached;
         }
+        CheckPlacedPdf(path);
         FormResource? form = null;
         try
         {
@@ -75,16 +76,31 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     /// writes every page (<c>/Group &lt;&lt;/S /Transparency /CS /DeviceCMYK&gt;&gt;</c> in 04-fx-opacity-blend).
     /// <paramref name="links"/> are the page's link annotations.
     /// </summary>
-    public void AddPage(double width, double height, CoreIdml.Rect trim, ContentBuilder content, bool transparency = false, IReadOnlyList<PdfLink>? links = null)
+    /// <remarks>
+    /// With printer's marks the page is larger than the bleed: <paramref name="bleed"/> is the BleedBox, and the trim is
+    /// also the ArtBox and the media the CropBox, as InDesign writes such pages (12-pdf-output reference-marks.pdf:
+    /// MediaBox and CropBox [0 0 672 852], BleedBox [21 21 651 831], TrimBox and ArtBox [30 30 642 822]).
+    /// </remarks>
+    public void AddPage(double width, double height, CoreIdml.Rect trim, ContentBuilder content, bool transparency = false, IReadOnlyList<PdfLink>? links = null, CoreIdml.Rect? bleed = null)
     {
         var page = writer.Reserve();
         var contents = writer.Reserve();
         writer.WriteStream(contents, string.Empty, content.ToBytes(), compress);
         var media = $"[0 0 {Number(width)} {Number(height)}]";
-        var trimBox = $"[{Number(trim.X)} {Number(trim.Y)} {Number(trim.X + trim.Width)} {Number(trim.Y + trim.Height)}]";
-        var group = transparency ? $" /Group <</Type /Group /S /Transparency /CS {BlendSpace}>>" : string.Empty;
-        var annotations = Annotations(links);
-        writer.WriteObject(page, $"<</Type /Page /Parent {Ref(pagesObject)} /MediaBox {media} /BleedBox {media} /TrimBox {trimBox}{group} /Resources {Ref(resourcesObject)} /Contents {Ref(contents)}{annotations}>>");
+        static string Box(CoreIdml.Rect box) => $"[{Number(box.X)} {Number(box.Y)} {Number(box.X + box.Width)} {Number(box.Y + box.Height)}]";
+        var trimBox = Box(trim);
+        var bleedBox = bleed is { } bleedRect && (Math.Abs(bleedRect.X) > 1e-9 || Math.Abs(bleedRect.Y) > 1e-9 || Math.Abs(bleedRect.Width - width) > 1e-9 || Math.Abs(bleedRect.Height - height) > 1e-9)
+            ? Box(bleedRect)
+            : null;
+        // Larger than the bleed (printer's marks): also CropBox and ArtBox, as InDesign writes them.
+        var boxes = bleedBox is null ? $"/MediaBox {media} /BleedBox {media} /TrimBox {trimBox}" : $"/MediaBox {media} /CropBox {media} /BleedBox {bleedBox} /TrimBox {trimBox} /ArtBox {trimBox}";
+        if (transparency)
+        {
+            RequireNoTransparency("opacity, blend modes or effects");
+        }
+        var group = transparency ? $" /Group <</Type /Group /S /Transparency /CS {GroupSpace}>>" : string.Empty;
+        var annotations = links is { Count: > 0 } && DropAnnotations() ? string.Empty : Annotations(links);
+        writer.WriteObject(page, $"<</Type /Page /Parent {Ref(pagesObject)} {boxes}{group} /Resources {Ref(resourcesObject)} /Contents {Ref(contents)}{annotations}>>");
         pageObjects.Add(page);
     }
 
@@ -133,7 +149,10 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     /// <summary>The object number of a shading dictionary; identical shadings are written once.</summary>
     private int ShadingObject(GradientShading shading)
     {
-        var dictionary = shading.ToPdf();
+        var dictionary = shading.ToPdf(
+            shading.Inks is { } inks ? Ref(DeviceNObject(inks))
+            : shading.Space == CoreIdml.Dom.ColorSpaceKind.Rgb && PdfX is not null ? RgbSpace("a gradient")
+            : null);
         if (!shadingObjects.TryGetValue(dictionary, out var number))
         {
             number = writer.Reserve();
@@ -355,6 +374,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
             }
             // Adobe CMYK JPEGs store inverted values.
             var decode = info.Components == 4 && info.AdobeMarker ? " /Decode [1 0 1 0 1 0 1 0]" : string.Empty;
+            colorSpace = ImageSpace(colorSpace);
             var number = writer.Reserve();
             writer.WriteStream(number, $"/Type /XObject /Subtype /Image /Width {info.Width} /Height {info.Height} /ColorSpace {colorSpace} /BitsPerComponent {info.BitsPerComponent}{decode}", data, compress: false, filter: "/DCTDecode");
             return new ImageResource(name, number, info.Width, info.Height) { IsGray = info.Components == 1 };
@@ -410,6 +430,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         var smask = string.Empty;
         if (alpha is not null)
         {
+            RequireNoTransparency("an image with transparent pixels");
             var mask = writer.Reserve();
             writer.WriteCompressedStream(mask, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ColorSpace /DeviceGray /BitsPerComponent 8", alpha);
             smask = " /SMask " + Ref(mask);
@@ -420,13 +441,13 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
             writer.WriteCompressedStream(number, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ImageMask true /BitsPerComponent 1 /Decode [0 1]", pixels);
             return new ImageResource(name, number, png.Width, png.Height) { IsMask = true, Warning = png.Warning };
         }
-        writer.WriteCompressedStream(number, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ColorSpace {png.ColorSpace} /BitsPerComponent 8{smask}", pixels);
+        writer.WriteCompressedStream(number, $"/Type /XObject /Subtype /Image /Width {png.Width} /Height {png.Height} /ColorSpace {ImageSpace(png.ColorSpace)} /BitsPerComponent 8{smask}", pixels);
         return new ImageResource(name, number, png.Width, png.Height) { IsGray = png.ColorSpace == "/DeviceGray", Warning = png.Warning };
     }
 
     private ImageResource WriteJpeg(int number, EncodedJpeg jpeg, string name)
     {
-        writer.WriteStream(number, $"/Type /XObject /Subtype /Image /Width {jpeg.Width} /Height {jpeg.Height} /ColorSpace {(jpeg.Channels == 1 ? "/DeviceGray" : "/DeviceRGB")} /BitsPerComponent 8", jpeg.Data, compress: false, filter: "/DCTDecode");
+        writer.WriteStream(number, $"/Type /XObject /Subtype /Image /Width {jpeg.Width} /Height {jpeg.Height} /ColorSpace {ImageSpace(jpeg.Channels == 1 ? "/DeviceGray" : "/DeviceRGB")} /BitsPerComponent 8", jpeg.Data, compress: false, filter: "/DCTDecode");
         return new ImageResource(name, number, jpeg.Width, jpeg.Height);
     }
 
@@ -453,6 +474,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
     {
         foreach (var font in fonts.Values)
         {
+            CheckFont(font);
             WriteFont(font);
         }
         var resources = new StringBuilder("<</ProcSet [/PDF /Text /ImageB /ImageC]");
@@ -502,6 +524,7 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
             }
             resources.Append(">>");
         }
+        resources.Append(ColorSpaceResources());
         if (patterns.Count > 0)
         {
             resources.Append(" /Pattern <<");
@@ -516,11 +539,13 @@ internal sealed partial class PdfDocumentBuilder : IDisposable
         writer.WriteObject(pagesObject, $"<</Type /Pages /Count {pageObjects.Count} /Kids [{string.Join(' ', pageObjects.Select(Ref))}]>>");
         var catalog = writer.Reserve();
         var linkEntries = LinkCatalogEntries();
-        writer.WriteObject(catalog, $"<</Type /Catalog /Pages {Ref(pagesObject)}{linkEntries}>>");
+        var pdfXEntries = PdfXCatalogEntries();
+        writer.WriteObject(catalog, $"<</Type /Catalog /Pages {Ref(pagesObject)}{linkEntries}{pdfXEntries}>>");
         var info = writer.Reserve();
+        title = PdfX?.Title ?? title;
         var titleEntry = string.IsNullOrEmpty(title) ? string.Empty : " /Title " + TextString(title);
-        writer.WriteObject(info, $"<</Producer {TextString("CoreIdml " + IdmlDocument.LibraryVersion)}{titleEntry}>>");
-        writer.Finish(catalog, info);
+        writer.WriteObject(info, $"<</Producer {TextString("CoreIdml " + IdmlDocument.LibraryVersion)}{titleEntry}{PdfXInfoEntries()}>>");
+        writer.Finish(catalog, info, PdfXFileId());
         Dispose();
     }
 

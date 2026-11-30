@@ -351,13 +351,16 @@ internal sealed record TextStroke(ResolvedColor? Color, TextGradient? Gradient, 
 /// <paramref name="Type"/> is the stroke style (<c>StrokeStyle/$ID/Solid</c>, <c>.../Dashed</c>, ...) and
 /// <paramref name="Gap"/> the colour painted between its dashes, null for none.
 /// </summary>
-internal sealed record TextRule(double? Weight, double? Offset, bool TextColor, ResolvedColor? Color, double Tint, string Type, ResolvedColor? Gap)
+internal sealed record TextRule(double? Weight, double? Offset, bool TextColor, ResolvedColor? Color, double Tint, string Type, ResolvedColor? Gap, bool Overprint = false)
 {
-    /// <summary>The colour for text filled with <paramref name="fill"/>; null draws nothing.</summary>
+    /// <summary>
+    /// The colour for text filled with <paramref name="fill"/>, overprinting as the rule says (<c>UnderlineOverprint</c>,
+    /// <c>StrikeThroughOverprint</c>), not as the text does; null draws nothing.
+    /// </summary>
     public ResolvedColor? ColorFor(ResolvedColor? fill)
     {
         var color = TextColor ? fill : Color;
-        return color is not null && Tint >= 0 ? color.WithTint(Tint) : color;
+        return (color is not null && Tint >= 0 ? color.WithTint(Tint) : color) is { } rule ? rule with { Overprint = Overprint } : null;
     }
 }
 

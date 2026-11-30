@@ -16,7 +16,7 @@ public static partial class IdmlJson
     private static readonly string[] PageSetupFields = ["size", "width", "height", "landscape", "margins", "facingPages", "columns", "columnGutter", "bleed", "baselineGrid"];
     private static readonly string[] BaselineGridFields = ["start", "increment", "relativeTo"];
     private static readonly string[] SpacingFields = ["all", "top", "right", "bottom", "left"];
-    private static readonly string[] ColorFields = ["name", "cmyk", "rgb", "hex"];
+    private static readonly string[] ColorFields = ["name", "cmyk", "rgb", "hex", "lab", "spot"];
     private static readonly string[] CharacterFormatFields =
     [
         "font", "fontStyle", "size", "color", "tint", "underline", "strikeThrough", "tracking", "caps", "position", "stroke", "strokeWeight",

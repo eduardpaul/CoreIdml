@@ -160,7 +160,11 @@ document opened from bytes, give `documentPath`. Images not found are listed in 
 `jpegQuality`).
 
 The other options: `pages` (1-based), `includeMasterItems` (default `true`), `includeBleed` (pages with the
-document's bleed around the trim size; default `false`), `includeHyperlinks` and `includeBookmarks` (link
+document's bleed around the trim size; default `false`), `printerMarks` (`['all']` or any of `crop`, `bleed`,
+`registration`, `colorBars`, `pageInformation`: InDesign's printer's marks, on a page enlarged to hold them; with
+`markWeight` and `markOffset`), `pdfX` (`'X-4'` or `'X-1a'`, with `outputProfile`, the printing condition's CMYK
+ICC profile, which you supply: none is bundled; RGB content is tagged with a built-in sRGB profile, or with `rgbProfile`; PDF/X-1a refuses documents
+that need transparency flattening or RGB conversion), `includeHyperlinks` and `includeBookmarks` (link
 annotations for hyperlinks and cross-references, and the bookmarks as the PDF outline; both default `true`), `title`. `PdfExportOptions` in the type
 declarations lists them all.
 

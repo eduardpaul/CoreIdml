@@ -142,6 +142,10 @@ public static partial class IdmlJson
 
     // ---- rendering --------------------------------------------------------------------------------
 
+    /// <summary>One channel (0-255) of a "#RRGGBB" colour: <paramref name="shift"/> 16 for red, 8 green, 0 blue.</summary>
+    private static int HexChannel(string hex, int shift) =>
+        (int.Parse(hex.TrimStart('#'), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture) >> shift) & 0xFF;
+
     /// <summary>
     /// Builds the spec into the document. Every error is found first (<see cref="FindSpecErrors"/>) and reported
     /// together, so a spec either applies completely or changes nothing.
@@ -157,21 +161,26 @@ public static partial class IdmlJson
 
         foreach (var color in spec.Colors ?? [])
         {
+            var spot = color.Spot == true;
             if (color.Cmyk is { Length: 4 } cmyk)
             {
-                document.Swatches.AddCmyk(color.Name, cmyk[0], cmyk[1], cmyk[2], cmyk[3]);
+                _ = spot ? document.Swatches.AddSpotCmyk(color.Name, cmyk[0], cmyk[1], cmyk[2], cmyk[3]) : document.Swatches.AddCmyk(color.Name, cmyk[0], cmyk[1], cmyk[2], cmyk[3]);
             }
             else if (color.Rgb is { Length: 3 } rgb)
             {
-                document.Swatches.AddRgb(color.Name, rgb[0], rgb[1], rgb[2]);
+                _ = spot ? document.Swatches.AddSpotRgb(color.Name, rgb[0], rgb[1], rgb[2]) : document.Swatches.AddRgb(color.Name, rgb[0], rgb[1], rgb[2]);
+            }
+            else if (color.Lab is { Length: 3 } lab)
+            {
+                _ = spot ? document.Swatches.AddSpotLab(color.Name, lab[0], lab[1], lab[2]) : document.Swatches.AddLab(color.Name, lab[0], lab[1], lab[2]);
             }
             else if (color.Hex is { } hex)
             {
-                document.Swatches.AddHex(color.Name, hex);
+                _ = spot ? document.Swatches.AddSpotRgb(color.Name, HexChannel(hex, 16), HexChannel(hex, 8), HexChannel(hex, 0)) : document.Swatches.AddHex(color.Name, hex);
             }
             else
             {
-                throw new IdmlException($"Colour '{color.Name}' needs cmyk, rgb or hex.");
+                throw new IdmlException($"Colour '{color.Name}' needs cmyk, rgb, lab or hex.");
             }
         }
         foreach (var gradient in spec.Gradients ?? [])

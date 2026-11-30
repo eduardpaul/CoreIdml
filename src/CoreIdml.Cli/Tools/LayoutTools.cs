@@ -303,9 +303,9 @@ internal static class LayoutTools
         {
             Name = "idml_add_color",
             Title = "Add a colour",
-            Description = "Add or update (by name) a process colour swatch: cmyk [c,m,y,k] percent, rgb [r,g,b] 0-255, or hex \"#RRGGBB\".",
+            Description = "Add or update (by name) a colour swatch: cmyk [c,m,y,k] percent, rgb [r,g,b] 0-255, lab [L,a,b], or hex \"#RRGGBB\". spot: true makes it a spot colour (its own ink, a separate plate; the values are its alternate), as a Pantone ink is.",
             InputSchema = Schema.Edit(
-                """ "name":{"type":"string"},"cmyk":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"rgb":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"hex":{"type":"string"}""",
+                """ "name":{"type":"string"},"cmyk":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},"rgb":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"lab":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,"description":"L 0-100, a and b -128 to 127"},"hex":{"type":"string"},"spot":{"type":"boolean","description":"A spot colour (default false: process)"}""",
                 "name"),
             Access = ToolAccess.Edit,
             Idempotent = true,

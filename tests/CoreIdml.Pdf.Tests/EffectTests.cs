@@ -93,7 +93,8 @@ public sealed class EffectTests
 
         // 04-fx-opacity-blend p1/p2: a form with /Group <</S /Transparency /CS /DeviceCMYK /I false /K false>>, painted
         // under /ca 0.5 /CA 0.5 /BM /Multiply; the page is a CMYK transparency group too.
-        var state = Assert.Single(dictionaries, d => NameOf(d, "Type") == "ExtGState");
+        // The black fill also sets the overprint ExtGState (black overprints); the transparency is the one with alpha.
+        var state = Assert.Single(dictionaries, d => NameOf(d, "Type") == "ExtGState" && d.Data.ContainsKey("ca"));
         Assert.Equal(0.5, NumberOf(state, "ca"));
         Assert.Equal(0.5, NumberOf(state, "CA"));
         Assert.Equal("Multiply", NameOf(state, "BM"));
@@ -114,7 +115,8 @@ public sealed class EffectTests
         using var pdf = Open(document, out _);
 
         Assert.False(pdf.GetPage(1).Dictionary.Data.ContainsKey("Group"));
-        Assert.DoesNotContain(Reachable(pdf), d => NameOf(d, "Type") == "ExtGState");
+        // Only black overprint's ExtGState (/OP true /op true /OPM 1), no alpha or blend mode.
+        Assert.DoesNotContain(Reachable(pdf), d => NameOf(d, "Type") == "ExtGState" && (d.Data.ContainsKey("ca") || d.Data.ContainsKey("BM")));
     }
 
     [Fact]
@@ -161,7 +163,7 @@ public sealed class EffectTests
         var form = FormContent(pdf, Regex.Match(page, @"/(Tg\d+) Do").Groups[1].Value);
         Assert.Contains("f", form, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"\bS\b", form);
-        Assert.Equal(0.4, NumberOf(Assert.Single(Reachable(pdf), d => NameOf(d, "Type") == "ExtGState"), "ca"));
+        Assert.Equal(0.4, NumberOf(Assert.Single(Reachable(pdf), d => NameOf(d, "Type") == "ExtGState" && d.Data.ContainsKey("ca")), "ca"));
     }
 
     private static string PageContent(PdfDocument pdf) => Decode(pdf, pdf.GetPage(1).Dictionary.Data["Contents"]);

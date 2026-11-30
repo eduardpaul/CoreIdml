@@ -196,6 +196,10 @@ export interface ColorSpec {
   rgb?: number[];
   /** `#RRGGBB`. */
   hex?: string;
+  /** CIE L*a*b*: L 0-100, a and b -128 to 127. */
+  lab?: number[];
+  /** A spot colour: its own ink and plate (a PDF Separation); the values are its alternate. Default false. */
+  spot?: boolean;
 }
 
 export interface GradientSpec {
@@ -587,6 +591,8 @@ export interface DocumentSummary extends JsonObject {
   characterStyles?: string[];
   objectStyles?: string[];
   swatches?: string[];
+  /** The spot inks the document prints on, one plate each (absent when none). */
+  spotInks?: string[];
   layers?: string[];
   tags?: string[];
   fonts?: string[];
@@ -712,6 +718,32 @@ export interface PdfExportOptions extends ProgressOptions {
   includeMasterItems?: boolean;
   /** Pages with the document's bleed around the trim size (TrimBox inside MediaBox and BleedBox). Default false: trim-size pages. */
   includeBleed?: boolean;
+  /**
+   * Printer's marks, as InDesign draws them: `crop`, `bleed`, `registration`, `colorBars`, `pageInformation`, or
+   * `all`. The page grows to hold them (TrimBox and BleedBox inside). Default none.
+   */
+  printerMarks?: Array<'all' | 'crop' | 'bleed' | 'registration' | 'colorBars' | 'pageInformation'>;
+  /** Weight of the printer's marks in points. Default 0.25. */
+  markWeight?: number;
+  /** Distance of the crop marks from the trim in points. Default 6. */
+  markOffset?: number;
+  /**
+   * PDF/X for print: `X-4` (transparency kept) or `X-1a` (PDF/X-1a:2001: refuses documents that need transparency
+   * flattening or RGB/Lab conversion). Needs `outputProfile` (or `outputProfileBase64`); none is bundled.
+   */
+  pdfX?: 'X-4' | 'X-1a';
+  /** PDF/X: path of the CMYK ICC profile of the printing condition (the output intent). */
+  outputProfile?: string;
+  /** PDF/X: the output profile's bytes in base64, instead of a path. */
+  outputProfileBase64?: string;
+  /** PDF/X: printing condition name. Default: the profile's description. */
+  outputCondition?: string;
+  /** PDF/X: registered condition identifier (`CGATS TR 001`, `FOGRA39`). Default: `outputCondition`. */
+  outputConditionIdentifier?: string;
+  /** PDF/X-4: path of an RGB ICC profile for RGB colours and images. Default: a built-in sRGB profile. */
+  rgbProfile?: string;
+  /** PDF/X-4: the RGB profile's bytes in base64, instead of a path (default: the built-in sRGB). */
+  rgbProfileBase64?: string;
   /** Link annotations for the document's hyperlinks and cross-references (URLs, pages, text anchors). Default true. */
   includeHyperlinks?: boolean;
   /** The document's bookmarks as the PDF outline. Default true. */

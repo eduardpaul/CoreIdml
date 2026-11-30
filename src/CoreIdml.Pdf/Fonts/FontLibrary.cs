@@ -156,6 +156,24 @@ internal sealed class FontLibrary
         return face;
     }
 
+    /// <summary>
+    /// An embeddable serif face for text CoreIdml adds itself, such as the page information line of printer's marks,
+    /// which InDesign sets in Minion Pro (a font we may not embed): the family a substitution gives Minion Pro, the
+    /// fallback families, then the built-in serif chain (Liberation Serif first), skipping fonts whose licence forbids
+    /// embedding and recording no substitution; the standard Times-Roman (not embedded) when none is installed.
+    /// </summary>
+    internal FontFace SerifFallback()
+    {
+        foreach (var candidate in CandidateFamilies("Minion Pro"))
+        {
+            if (Find(candidate, "Regular") is { EmbeddingAllowed: true } face)
+            {
+                return face;
+            }
+        }
+        return Standard("Minion Pro", "Regular");
+    }
+
     /// <summary>The family and style are available (installed and embeddable) in the configured sources.</summary>
     public bool IsAvailable(string family, string style) => Find(StripFormatSuffix(family), style) is { EmbeddingAllowed: true };
 

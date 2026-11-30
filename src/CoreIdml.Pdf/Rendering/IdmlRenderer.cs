@@ -93,7 +93,13 @@ internal sealed partial class IdmlRenderer : IDisposable
 
     public PdfExportResult Render(Stream output)
     {
-        pdf = new PdfDocumentBuilder(output, options.CompressContent) { BlendSpace = BlendSpace() };
+        var pdfX = PdfXSetup();
+        pdf = new PdfDocumentBuilder(output, options.CompressContent, pdfX?.PdfVersion ?? "1.7")
+        {
+            PdfX = pdfX,
+            BlendSpace = BlendSpace(),
+            OverprintBlack = document.DocumentPreference?.Attribute("OverprintBlack")?.Value != "false",
+        };
         var pages = document.Pages;
         var selected = options.Pages is { Count: > 0 } wanted
             ? wanted.Where(number => number >= 1 && number <= pages.Count).Select(number => pages[number - 1]).ToList()
@@ -125,6 +131,7 @@ internal sealed partial class IdmlRenderer : IDisposable
         }
         FinishLinks(selected);
         Pdf.Finish(options.Title);
+        warnings.AddRange(Pdf.PdfXWarnings);
         Pdf.Dispose();
         AssignPages(document, fonts.Substitutions);
         foreach (var (font, codePoints) in fonts.MissingGlyphs)
@@ -448,11 +455,14 @@ internal sealed partial class IdmlRenderer : IDisposable
         // The PDF page: the trim size, or with the bleed the trim plus the bleed on each side (MediaBox and BleedBox),
         // the trim (TrimBox) inside it.
         var pageRect = Outset(origin, bleed);
-        var content = new ContentBuilder();
-        BeginEffects(pageRect.Width, pageRect.Height);
+        // Printer's marks enlarge the PDF page around the trim and bleed (see MarksMargin).
+        var margin = options.PrinterMarks == PrinterMarks.None ? bleed : MarksMargin(page, bleed);
+        var mediaRect = Outset(origin, margin);
+        var content = new ContentBuilder(Pdf);
+        BeginEffects(mediaRect.Width, mediaRect.Height);
         // PDF space has y up from the bottom; draw everything in IDML spread coordinates (y down).
-        content.Transform(new CoreIdml.Matrix(1, 0, 0, -1, 0, pageRect.Height));
-        content.Transform(CoreIdml.Matrix.Translation(-pageRect.X, -pageRect.Y));
+        content.Transform(new CoreIdml.Matrix(1, 0, 0, -1, 0, mediaRect.Height));
+        content.Transform(CoreIdml.Matrix.Translation(-mediaRect.X, -mediaRect.Y));
 
         // Master items and the page's items stack by layer: on each layer (bottom first, in designmap order) the master's
         // items go under the page's, but a master item on a higher layer covers page items on lower ones (01-doc-masters
@@ -498,7 +508,13 @@ internal sealed partial class IdmlRenderer : IDisposable
                 DrawItem(item, content, page.Name, null);
             }
         }
-        Pdf.AddPage(pageRect.Width, pageRect.Height, new Rect(bleed.Left, bleed.Bottom, size.Width, size.Height), content, pageTransparency, TakePageLinks());
+        var trim = new Rect(margin.Left, margin.Bottom, size.Width, size.Height);
+        var bleedBox = new Rect(margin.Left - bleed.Left, margin.Bottom - bleed.Bottom, pageRect.Width, pageRect.Height);
+        if (options.PrinterMarks != PrinterMarks.None)
+        {
+            DrawMarks(page, content, trim, bleedBox, mediaRect.Width, mediaRect.Height);
+        }
+        Pdf.AddPage(mediaRect.Width, mediaRect.Height, trim, content, pageTransparency, TakePageLinks(), bleedBox);
     }
 
     /// <summary>
@@ -606,7 +622,7 @@ internal sealed partial class IdmlRenderer : IDisposable
                     AppendPath(item, contours, target, bounds);
                     target.Clip(evenOdd: contours.Count > 1);
                     target.Transform(gradientFill.Space);
-                    target.PaintShading(Pdf.Shading(gradientFill.Shading));
+                    target.PaintShading(Pdf.Shading(gradientFill.Shading), resolver.Item(element, "OverprintFill") == "true");
                     target.Restore();
                 }
                 else if (closed && ResolveColor(element, "FillColor", "FillTint") is { } fill)
@@ -695,7 +711,9 @@ internal sealed partial class IdmlRenderer : IDisposable
             return null;
         }
         var tint = Values.Number(resolver.Item(element, tintName), -1);
-        return tint >= 0 ? color.WithTint(tint) : color;
+        // OverprintFill / OverprintStroke (03-color-overprint p1, p2).
+        var overprint = resolver.Item(element, "Overprint" + colorName.Replace("Color", string.Empty, StringComparison.Ordinal)) == "true";
+        return (tint >= 0 ? color.WithTint(tint) : color) with { Overprint = overprint };
     }
 
     /// <summary>
@@ -874,7 +892,7 @@ internal sealed partial class IdmlRenderer : IDisposable
         {
             // A shading pattern, as InDesign writes gradient strokes; its matrix is in the page's default space.
             pattern = Pdf.Pattern(paint.Shading, paint.Space.Then(content.CurrentMatrix));
-            content.PatternColor(pattern, stroke: true);
+            content.PatternColor(pattern, stroke: true, resolver.Item(element, "OverprintStroke") == "true");
         }
         else
         {

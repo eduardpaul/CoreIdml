@@ -85,6 +85,11 @@ internal sealed class EffectReader(IdmlDocument document, AttributeResolver reso
 {
     private static readonly string[] Containers = ["TransparencySetting", "FillTransparencySetting", "StrokeTransparencySetting", "ContentTransparencySetting"];
     private static readonly ResolvedColor Black = new(ColorSpaceKind.Cmyk, [0, 0, 0, 1]);
+
+    // An inner shadow in its default colour is painted as the [Black] swatch, overprinting as black does: 04-fx-shadows-glows
+    // p2 draws its default-coloured inner shadows under /op true, the blue one under /op false. Default drop shadows knock
+    // out (p1, every one under /op false).
+    private static readonly ResolvedColor BlackSwatch = Black with { IsBlackSwatch = true };
     private static readonly ResolvedColor White = new(ColorSpaceKind.Cmyk, [0, 0, 0, 0]);
 
     private double? globalLightAngle;
@@ -143,7 +148,7 @@ internal sealed class EffectReader(IdmlDocument document, AttributeResolver reso
             string? Shadow(string name) => Get("InnerShadowSetting", "EnableInnerShadow", name);
             var angle = Shadow("UseGlobalLight") == "true" ? GlobalLightAngle() : Values.Number(Shadow("Angle"), 120);
             var (x, y) = LightOffset(angle, Values.Number(Shadow("Distance"), 7));
-            soft.Add(new SoftEffect(SoftEffectKind.InnerShadow, Color(Shadow("EffectColor"), Black), Shadow("BlendMode") ?? "Multiply",
+            soft.Add(new SoftEffect(SoftEffectKind.InnerShadow, Color(Shadow("EffectColor"), BlackSwatch), Shadow("BlendMode") ?? "Multiply",
                 Values.Number(Shadow("Opacity"), 75) / 100, Values.Number(Shadow("Size"), 7), Values.Number(Shadow("ChokeAmount"), 0) / 100, x, y));
         }
         if (Get("InnerGlowSetting", "EnableInnerGlow", "Applied") == "true")

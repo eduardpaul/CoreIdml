@@ -679,6 +679,11 @@ internal sealed class StoryReader
         {
             fill = fill.WithTint(tint);
         }
+        if (fill is not null && Get("OverprintFill") == "true")
+        {
+            // Overprint Fill on text (Character Color panel), as on page items.
+            fill = fill with { Overprint = true };
+        }
         TextGradient? GradientOf(string part, string? reference) =>
             reference is not null && document.Swatches.ResolveGradient(reference) is { } resolved
                 ? new TextGradient(resolved, Values.List(Get($"Gradient{part}Start")) is [var x, var y] ? new Point(x, y) : default,
@@ -732,6 +737,10 @@ internal sealed class StoryReader
         {
             color = color.WithTint(tint);
         }
+        if (color is not null && get("OverprintStroke") == "true")
+        {
+            color = color with { Overprint = true };
+        }
         var gradient = color is null ? gradientOf("Stroke", reference) : null;
         if (color is null && gradient is null)
         {
@@ -760,7 +769,8 @@ internal sealed class StoryReader
             textColor ? null : document.Swatches.ResolveColor(colorReference),
             Values.Number(get(prefix + "Tint"), -1),
             get(prefix + "Type") ?? "StrokeStyle/$ID/Solid",
-            gap is not null && gapTint >= 0 ? gap.WithTint(gapTint) : gap);
+            (gap is not null && gapTint >= 0 ? gap.WithTint(gapTint) : gap) is { } gapColor ? gapColor with { Overprint = get(prefix + "GapOverprint") == "true" } : null,
+            get(prefix + "Overprint") == "true");
     }
 
     private Dictionary<(string, string), string>? postScriptNames;

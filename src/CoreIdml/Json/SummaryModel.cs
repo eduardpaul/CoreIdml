@@ -62,6 +62,12 @@ public sealed class DocumentSummary
 
     public List<string>? Swatches { get; set; }
 
+    /// <summary>
+    /// The spot inks the document's spot colours print on, each a plate of its own (null when it has none). Inks the Ink
+    /// Manager converts to process are left out.
+    /// </summary>
+    public List<string>? SpotInks { get; set; }
+
     public List<string>? Layers { get; set; }
 
     public List<string>? Tags { get; set; }

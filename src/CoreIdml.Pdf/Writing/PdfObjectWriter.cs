@@ -15,10 +15,10 @@ internal sealed class PdfObjectWriter
     private long position;
     private int nextObject = 1;
 
-    public PdfObjectWriter(Stream output)
+    public PdfObjectWriter(Stream output, string version = "1.7")
     {
         this.output = output;
-        WriteRaw("%PDF-1.7\n%âãÏÓ\n", latin1: true);
+        WriteRaw($"%PDF-{version}\n%âãÏÓ\n", latin1: true);
     }
 
     public int Reserve() => nextObject++;
@@ -69,7 +69,8 @@ internal sealed class PdfObjectWriter
         WriteRaw("\nendstream\nendobj\n");
     }
 
-    public void Finish(int catalog, int info)
+    /// <summary>Writes the cross-reference table and trailer, with the file identifier <paramref name="id"/> (an array) if given.</summary>
+    public void Finish(int catalog, int info, string? id = null)
     {
         var xref = position;
         var count = nextObject;
@@ -81,7 +82,7 @@ internal sealed class PdfObjectWriter
                 ? string.Create(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n")
                 : "0000000000 65535 f \n");
         }
-        builder.Append(CultureInfo.InvariantCulture, $"trailer\n<</Size {count} /Root {catalog} 0 R /Info {info} 0 R>>\nstartxref\n{xref}\n%%EOF\n");
+        builder.Append(CultureInfo.InvariantCulture, $"trailer\n<</Size {count} /Root {catalog} 0 R /Info {info} 0 R{(id is null ? string.Empty : " /ID " + id)}>>\nstartxref\n{xref}\n%%EOF\n");
         WriteRaw(builder.ToString());
         output.Flush();
     }
