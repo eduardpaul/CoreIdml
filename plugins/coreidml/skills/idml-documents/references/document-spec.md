@@ -1,7 +1,7 @@
 # The document spec (`idml_create`, `idml_apply`)
 
-`idml_create` builds a new `.idml` from this JSON; `idml_apply` adds its colours, styles and pages to an existing
-document. Every field is optional; names are camelCase (case-insensitive); comments and trailing commas are allowed.
+`idml_create` builds a new `.idml` from this JSON; `idml_apply` adds its colours, styles, masters and pages to an
+existing document. Every field is optional; names are camelCase (case-insensitive); comments and trailing commas are allowed.
 
 Both return `warnings` for ignored fields: unknown ones (`fontSize`: did you mean `size`?) or ones that do not apply
 there (`rows` on a text frame, `leading` on a run). Fix them: each is a design decision that did not happen. An
@@ -30,11 +30,12 @@ undeclared colour or style, or a disallowed value (`"fit": "cover"`), is an erro
   "objectStyles": [ ... ],
   "characterStyles": [ ... ],
   "paragraphStyles": [ ... ],
+  "masters": [ ... ],
   "pages": [ ... ]
 }
 ```
 
-Applied in this order: colours, gradients, object styles, character styles, paragraph styles, pages. A colour or
+Applied in this order: colours, gradients, object styles, character styles, paragraph styles, masters, pages. A colour or
 style must be declared (in
 the spec, or already in the document for `idml_apply`) before use.
 
@@ -198,11 +199,48 @@ paragraph. Make one paragraph style per kind of item and set `list` on it:
 - `idml_get_story` with `includeParagraphs` marks list paragraphs with `"list": "bullet"` or `"numbered"`; their
   `text` does not include the marker. `idml_render_page` shows the markers.
 
+## `masters`
+
+Master pages hold what repeats: running heads, rules, logos, folios. Draw them once on a master and every page that
+applies it shows them, each folio with its own page number. **Use a master for anything on every page; do not
+repeat it on each page.**
+
+```json
+"masters": [
+  { "name": "A-Master", "margins": { "all": 15 },
+    "items": [ { "type": "line", "x": 15, "y": 12, "x2": 195, "y2": 12, "stroke": "Brand" } ],
+    "left":  [ { "type": "text", "name": "Folio", "x": 15, "y": 285, "width": 30, "height": 6,
+                 "paragraphs": [ { "style": "Folio", "runs": [ { "marker": "pageNumber" } ] } ] } ],
+    "right": [ { "type": "text", "name": "Folio", "x": 165, "y": 285, "width": 30, "height": 6,
+                 "paragraphs": [ { "style": "Folio", "align": "right", "runs": [ { "marker": "pageNumber" } ] } ] } ] },
+  { "name": "B-Opener", "basedOn": "A-Master", "items": [ ... ] }
+]
+```
+
+- `name`: `Prefix-Name` (`B-Opener`; the prefix, 1 to 4 characters, is what the Pages panel shows on each page), or a
+  name alone, which gets the next free letter.
+- **Every document has an `A-Master`, which every page applies by default.** A spec master with the name or prefix of
+  a master the document has fills that one (renaming it to the spec's name) instead of adding a second. In
+  `idml_create`, a first name without a prefix (`"Body"`) fills the default too (`A-Body`). So for one master, declare
+  it and the pages need nothing.
+- `items`: on every page of the master; coordinates as on pages. With `facingPages` a master has a left and a right
+  page, and `items` go on both; `left` and `right` add items to one side only (folios on the outside edges). Without
+  `facingPages`, a master has one page and `left`/`right` are errors.
+- `basedOn`: a master declared before (or in the document) whose items show behind this one's.
+- `margins`: the master's page margins.
+- Page numbers: a run `{ "marker": "pageNumber" }` (its `text` is ignored; give the words in runs of their own:
+  `[{ "text": "Page " }, { "marker": "pageNumber" }]`). On a master it prints the number of each page showing it. It
+  works on pages too.
+- `continueFrom` threads frames within the same master only.
+- After creation, `idml_set_master` applies a master to pages, `idml_summarize` lists masters (section `masters`) and
+  each page's `master`, and `idml_edit_item`, `idml_delete_item`, `idml_find` reach master items by id or name.
+
 ## `pages`
 
 `{ "items": [ ... ] }` is one page. `idml_create` makes one page per entry without `index` (at least one);
 `idml_apply` **appends** each one. `{ "index": 2, "items": [ ... ] }` draws on existing page 2 (0-based) with both.
-A page can set its own `margins`.
+A page can set its own `margins`, and `master`: the master it applies (name or prefix, or `"none"`; default the first
+master, `A-Master`).
 
 ## `items`
 
@@ -231,7 +269,8 @@ By `type`:
 - **`text`**: a text frame.
   - `text`: plain text; `"\n"` starts a new paragraph. `style`: the paragraph style for it.
   - `paragraphs`: mixed formatting, after `text`. Each has `text`, `style` (paragraph style), format fields and
-    `runs`; each run has `text`, `style` (a **character** style) and character format fields.
+    `runs`; each run has `text`, `style` (a **character** style) and character format fields, or `marker`:
+    `"pageNumber"` for the page number (see [`masters`](#masters)).
   - `columns`, `columnGutter`, `inset` (a margins object), `verticalAlign` (`top`, `center`, `bottom`, `justify`).
   - `continueFrom`: `name` of an earlier text frame whose story continues here (threaded); no text of its own.
   - `autoSize`: the frame grows or shrinks to its text: `height` (down from its top: captions, boxes whose text
@@ -318,7 +357,8 @@ a table.
 ## Results and fixes
 
 `idml_create` returns the validation report, each page's created items (`id`, `name`, `type`, text frames' `story`)
-and `warnings`; `idml_apply` returns the items `added`. With `"checkFit": true` both return `fit`: stories that do
+and `master`, the `masters` with their items (`master`, `side`), and `warnings`; `idml_apply` returns the items
+`added` (master items with `master` and `side`). With `"checkFit": true` both return `fit`: stories that do
 not fit, with their frames by name. Pass the same `fonts` as for the PDF (fonts decide line breaks).
 
 Small fixes do not need the spec again: `idml_edit_item` moves and resizes (**in points**) and takes `fill`,
@@ -329,5 +369,6 @@ Small fixes do not need the spec again: `idml_edit_item` moves and resizes (**in
 
 ## Not supported
 
-Master pages (drawn when a document has them, but not authorable), polygons and free paths,
-effects other than opacity. Repeat a header on each page instead of a master.
+Polygons and free paths, effects other than opacity. On masters: primary text frames, one-page masters in a facing
+document, Hide Master Items per spread (`idml_set_master` does it), master items overridden on a page (only through
+the library's `Page.OverrideMasterItem`).

@@ -50,9 +50,17 @@ internal static class SpecSchema
             "verticalAlign":{"type":"string","enum":["top","center","bottom","justify"]}}}},
           "characterStyles":{"type":"array","items":{"$ref":"#/$defs/style"}},
           "paragraphStyles":{"type":"array","items":{"$ref":"#/$defs/style"}},
+          "masters":{"type":"array","description":"Master pages: headers, rules, folios drawn once and shown on every page applying them. Built after styles, before pages. A master fills the document's master of the same name or prefix (renaming it); a name without a prefix gets the next free letter, and in idml_create the first one fills the default A-Master, which every page applies","items":{"type":"object","required":["name"],"properties":{
+            "name":{"type":"string","description":"Prefix-Name, e.g. B-Chapter (prefix 1-4 characters), or a name alone"},
+            "basedOn":{"type":"string","description":"Master declared before (or in the document) whose items show behind this one's"},
+            "margins":{"$ref":"#/$defs/spacing"},
+            "items":{"type":"array","description":"On every page of the master (both pages with facingPages); page coordinates","items":{"$ref":"#/$defs/item"}},
+            "left":{"type":"array","description":"Left page only (facingPages)","items":{"$ref":"#/$defs/item"}},
+            "right":{"type":"array","description":"Right page only (facingPages)","items":{"$ref":"#/$defs/item"}}}}},
           "pages":{"type":"array","items":{"type":"object","properties":{
             "index":{"type":"integer","minimum":0,"description":"Draw on this existing page. Without it, idml_create uses the next page and idml_apply appends one."},
             "margins":{"$ref":"#/$defs/spacing"},
+            "master":{"type":"string","description":"Master name or prefix, or none. Default the first master"},
             "items":{"type":"array","items":{"$ref":"#/$defs/item"}}}}}}},
         "spacing":{"type":"object","description":"Sides fall back to all, then 0","properties":{"all":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"},"left":{"type":"number"}}},
         "style":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","required":["name"],"properties":{"name":{"type":"string"},"basedOn":{"type":"string","description":"Declared before this one"}},"description":"Updated when the name exists"},
@@ -152,7 +160,7 @@ internal static class SpecSchema
           "style":{"type":"string","description":"text: paragraph style"},
           "paragraphs":{"type":"array","description":"text: after text","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{
             "text":{"type":"string"},"style":{"type":"string","description":"Paragraph style"},
-            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","required":["text"],"properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"}}}}}}},
+            "runs":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/format"}],"type":"object","properties":{"text":{"type":"string"},"style":{"type":"string","description":"Character style"},"marker":{"type":"string","enum":["pageNumber"],"description":"Instead of text: the page number, each page's own on a master"}}}}}}},
           "columns":{"type":"integer","minimum":1,"description":"text"},"columnGutter":{"type":"number","description":"text"},
           "inset":{"$ref":"#/$defs/spacing","description":"text"},
           "verticalAlign":{"type":"string","enum":["top","center","bottom","justify"],"description":"text"},

@@ -265,9 +265,12 @@ export interface BaselineGridSpec {
 }
 
 export interface RunSpec extends TextFormat {
-  text: string;
+  /** The run's text; ignored with `marker`. */
+  text?: string;
   /** Character style. */
   style?: string;
+  /** Instead of text: `pageNumber`, the page number (each page's own on a master). */
+  marker?: 'pageNumber';
 }
 
 export interface ParagraphSpec extends TextFormat {
@@ -372,7 +375,27 @@ export interface ItemSpec {
 export interface PageSpec {
   index?: number;
   margins?: Spacing;
+  /** The master the page applies: its name or prefix, or `none`. Default the first master. */
+  master?: string;
   items?: ItemSpec[];
+}
+
+/**
+ * A master page: items shown on every page applying it. Fills the document's master of the same name or prefix
+ * (`A-Master` exists in every new document); a name without a prefix gets the next free letter.
+ */
+export interface MasterSpec {
+  /** `Prefix-Name` (`B-Chapter`; prefix 1 to 4 characters) or a name alone. */
+  name: string;
+  /** A master declared before (or in the document) whose items show behind this one's. */
+  basedOn?: string;
+  margins?: Spacing;
+  /** On every page of the master (both pages with facing pages). */
+  items?: ItemSpec[];
+  /** On the left page of a two-page master only. */
+  left?: ItemSpec[];
+  /** On the right page of a two-page master only. */
+  right?: ItemSpec[];
 }
 
 /** A document to create, or to add to one (`apply`): page setup, colours, styles, pages. */
@@ -387,6 +410,8 @@ export interface DocumentSpec {
   objectStyles?: ObjectStyleSpec[];
   paragraphStyles?: StyleSpec[];
   characterStyles?: StyleSpec[];
+  /** Master pages, built after the styles and before the pages. */
+  masters?: MasterSpec[];
   pages?: PageSpec[];
   [field: string]: unknown;
 }
@@ -441,8 +466,8 @@ export interface SummaryOptions {
   includeResources?: boolean;
   /** Only these 0-based pages, with their stories and links. */
   pages?: number[];
-  /** Only these parts: `pages`, `offPage`, `stories`, `links`, `resources`. */
-  sections?: Array<'pages' | 'offPage' | 'stories' | 'links' | 'resources' | 'conditions' | 'hyperlinks'>;
+  /** Only these parts: `pages`, `offPage`, `stories`, `links`, `resources`, `conditions`, `hyperlinks`, `masters`. */
+  sections?: Array<'pages' | 'offPage' | 'stories' | 'links' | 'resources' | 'conditions' | 'hyperlinks' | 'masters'>;
 }
 
 export interface ItemSummary extends JsonObject {
@@ -471,6 +496,33 @@ export interface PageSummary extends JsonObject {
   id: string;
   spreadId: string;
   name: string;
+  width: number;
+  height: number;
+  /** The master the page applies (`A-Master`); absent for none. */
+  master?: string;
+  /** The page's spread hides master items (Hide Master Items). */
+  masterItemsHidden?: boolean;
+  items: ItemSummary[];
+}
+
+/** A master page: what repeats on the pages applying it. */
+export interface MasterSummary extends JsonObject {
+  id: string;
+  /** `A-Master`: prefix, hyphen, base name. */
+  name: string;
+  /** What the Pages panel shows on the pages applying it (`A`). */
+  prefix: string;
+  /** The master whose items show behind this one's. */
+  basedOn?: string;
+  /** Indices of the pages applying it. */
+  usedBy: number[];
+  /** Its pages (left and right with facing pages) and their items, positions relative to that page. */
+  pages: MasterPageSummary[];
+}
+
+export interface MasterPageSummary extends JsonObject {
+  /** `left` or `right` in a two-page master; absent in a one-page master. */
+  side?: 'left' | 'right';
   width: number;
   height: number;
   items: ItemSummary[];
@@ -542,6 +594,8 @@ export interface DocumentSummary extends JsonObject {
   hyperlinks?: HyperlinkSummary[];
   /** Bookmarks as a tree of titles (the PDF outline). */
   bookmarks?: BookmarkSummary[];
+  /** Master pages and their items (with a page filter, those the pages show). */
+  masters?: MasterSummary[];
 }
 
 export interface ConditionSummary extends JsonObject {

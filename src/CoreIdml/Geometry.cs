@@ -103,5 +103,20 @@ public readonly record struct Matrix(double A, double B, double C, double D, dou
 
     public Point Apply(Point point) => new((point.X * A) + (point.Y * C) + Tx, (point.X * B) + (point.Y * D) + Ty);
 
+    /// <summary>The transform that undoes this one; the identity when this one cannot be undone (it flattens to a line or a point).</summary>
+    public Matrix Inverse()
+    {
+        var determinant = (A * D) - (B * C);
+        if (Math.Abs(determinant) < 1e-12)
+        {
+            return Identity;
+        }
+        var a = D / determinant;
+        var b = -B / determinant;
+        var c = -C / determinant;
+        var d = A / determinant;
+        return new Matrix(a, b, c, d, -((Tx * a) + (Ty * c)), -((Tx * b) + (Ty * d)));
+    }
+
     public override string ToString() => IdmlXml.FormatList(A, B, C, D, Tx, Ty);
 }

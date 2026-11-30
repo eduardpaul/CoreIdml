@@ -75,6 +75,11 @@ Common mistakes:
   `grepStyles`, a headline across a multi-column frame with `"spanColumns": 0`, columns that line up with
   `page.baselineGrid` and `"alignToBaselineGrid": true`, rules under headings (`ruleBelow...`), boxed or shaded
   notes (`border`, `shading` with `"shadingTint": 100`). Declare the character styles they name first.
+- What repeats on every page (running heads, rules, logos, folios) belongs on a master: `masters` in the spec, with
+  `{"marker": "pageNumber"}` for page numbers. A master named `A-Master` (or any first master without a prefix)
+  fills the default one every page applies; `left`/`right` place folios on the outside edges of facing pages.
+  Never copy a header onto each page. `idml_set_master` applies a master to pages; `idml_edit_item` changes a master
+  item on every page, or with `pageIndex` overrides it on that page only.
 - Repeated looks (cards, captions, sidebars) belong in `objectStyles`, applied with `objectStyle` on items;
   `gradients` are swatches like colours (`fill`, `stroke`, text `color`), turned with `gradientAngle`.
 
@@ -85,7 +90,7 @@ Hyperlinks, cross-references and bookmarks become PDF links and the outline; `in
 `includeBookmarks: false` leave them out.
 
 The preview and PDF engine draws opacity, blend modes, shadows, glows and feathers (not bevel, emboss or satin, and
-shadows of text leave the text out); the spec writes only opacity and has no master pages or free paths. Design
+shadows of text leave the text out); the spec writes only opacity and has no free paths. Design
 without them. When an existing document uses bevel, emboss or satin, say the preview leaves them out and InDesign
 will show them (gradients and text wrap in a document are drawn; a wrap that
 follows an image's detected edges or Photoshop path is not).

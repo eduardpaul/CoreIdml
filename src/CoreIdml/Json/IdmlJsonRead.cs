@@ -19,7 +19,7 @@ public static partial class IdmlJson
         var overset = new Dictionary<string, bool>(StringComparer.Ordinal);
         // Every story's frames from one walk of the spreads (Story.Frames walks them all for each story).
         var framesByStory = new Dictionary<string, List<TextFrame>>(StringComparer.Ordinal);
-        foreach (var frame in document.Spreads.SelectMany(spread => spread.TextFrames()))
+        foreach (var frame in document.Spreads.Concat<Spread>(document.MasterSpreads).SelectMany(spread => spread.TextFrames()))
         {
             (framesByStory.TryGetValue(frame.StoryId, out var list) ? list : framesByStory[frame.StoryId] = []).Add(frame);
         }
@@ -115,6 +115,8 @@ public static partial class IdmlJson
                     Name = page.Name,
                     Width = pageSize.Width,
                     Height = pageSize.Height,
+                    Master = page.AppliedMaster?.Name,
+                    MasterItemsHidden = spread.ShowMasterItems ? null : true,
                 };
                 var included = pageFilter is null || pageFilter.Contains(pageSummary.Index);
                 foreach (var item in page.PageItems.SelectMany(item => item.SelfAndDescendants()))
@@ -168,7 +170,55 @@ public static partial class IdmlJson
         {
             DescribeHyperlinks(document, summary, options.MaxTextLength);
         }
+        if (Wants("masters"))
+        {
+            summary.Masters = DescribeMasters(document, pages, pageFilter, Describe);
+        }
         return summary;
+    }
+
+    /// <summary>Each master with the pages applying it and its items per master page (all masters, or those the filtered pages show).</summary>
+    private static List<MasterSummary> DescribeMasters(IdmlDocument document, IReadOnlyList<Page> pages, HashSet<int>? pageFilter, Func<PageItem, Rect, ItemSummary> describe)
+    {
+        var masters = document.MasterSpreads;
+        var usedBy = masters.ToDictionary(master => master.Id, _ => new List<int>(), StringComparer.Ordinal);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            if (pages[i].GetAttribute("AppliedMaster") is { } id && usedBy.TryGetValue(id, out var list))
+            {
+                list.Add(i);
+            }
+        }
+        HashSet<string>? shown = null;
+        if (pageFilter is not null)
+        {
+            shown = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var index in pageFilter)
+            {
+                for (var master = pages[index].AppliedMaster; master is not null && shown.Add(master.Id); master = master.BasedOn)
+                {
+                }
+            }
+        }
+        return [.. masters.Where(master => shown is null || shown.Contains(master.Id)).Select(master =>
+        {
+            var masterPages = master.Pages;
+            return new MasterSummary
+            {
+                Id = master.Id,
+                Name = master.Name,
+                Prefix = master.Prefix,
+                BasedOn = master.BasedOn?.Name,
+                UsedBy = usedBy[master.Id],
+                Pages = [.. masterPages.Select((page, index) => new MasterPageSummary
+                {
+                    Side = masterPages.Count == 2 ? (index == 0 ? "left" : "right") : null,
+                    Width = page.Size.Width,
+                    Height = page.Size.Height,
+                    Items = [.. page.PageItems.SelectMany(item => item.SelfAndDescendants()).Select(item => describe(item, page.FromSpread(item.SpreadBounds)))],
+                })],
+            };
+        })];
     }
 
     /// <summary>The requested sections (null: all), checked against <see cref="SummaryOptions.SectionNames"/>.</summary>

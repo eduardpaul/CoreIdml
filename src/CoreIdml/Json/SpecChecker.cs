@@ -4,7 +4,8 @@ namespace CoreIdml.Json;
 
 public static partial class IdmlJson
 {
-    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "pages"];
+    private static readonly string[] TopFields = ["unit", "page", "colors", "gradients", "objectStyles", "paragraphStyles", "characterStyles", "masters", "pages"];
+    private static readonly string[] MasterFields = ["name", "basedOn", "margins", "items", "left", "right"];
     private static readonly string[] GradientFields = ["name", "type", "stops"];
     private static readonly string[] GradientStopFields = ["color", "location", "midpoint"];
     private static readonly string[] ObjectStyleFields =
@@ -33,7 +34,7 @@ public static partial class IdmlJson
         "ruleBelowLeftIndent", "ruleBelowRightIndent", "border", "borderWeight", "borderTint", "borderType", "borderOffset", "borderCornerRadius",
         "shading", "shadingTint", "shadingOffset", "shadingCornerRadius",
     ];
-    private static readonly string[] PageFields = ["index", "margins", "items"];
+    private static readonly string[] PageFields = ["index", "margins", "master", "items"];
     private static readonly string[] CommonItemFields =
     [
         "type", "name", "label", "tag", "layer", "x", "y", "width", "height", "fill", "fillTint", "stroke", "strokeWeight",
@@ -101,6 +102,10 @@ public static partial class IdmlJson
         ["ruleAboveLineWeight"] = "ruleAboveWeight", ["ruleBelowLineWeight"] = "ruleBelowWeight", ["ruleAboveColour"] = "ruleAboveColor",
         ["ruleBelowColour"] = "ruleBelowColor", ["paragraphBorder"] = "border", ["paragraphShading"] = "shading", ["shadingColor"] = "shading",
         ["borderOffsets"] = "borderOffset", ["shadingOffsets"] = "shadingOffset",
+        ["masterPages"] = "masters", ["masterSpreads"] = "masters", ["parentPages"] = "masters", ["parents"] = "masters",
+        ["appliedMaster"] = "master", ["masterPage"] = "master", ["parentPage"] = "master", ["masterName"] = "master",
+        ["pageNumber"] = "marker", ["pageNumberMarker"] = "marker", ["special"] = "marker", ["leftItems"] = "left", ["rightItems"] = "right",
+        ["leftPage"] = "left", ["rightPage"] = "right", ["verso"] = "left", ["recto"] = "right",
     };
 
     /// <summary>
@@ -154,6 +159,15 @@ public static partial class IdmlJson
             CheckSpacing(style, path, warnings, "borderOffset");
             CheckSpacing(style, path, warnings, "shadingOffset");
         });
+        ForEach(root, "masters", warnings, (master, masterPath) =>
+        {
+            CheckFields(master, masterPath, MasterFields, warnings);
+            CheckSpacing(master, masterPath, warnings);
+            foreach (var list in (ReadOnlySpan<string>)["items", "left", "right"])
+            {
+                ForEach(master, list, warnings, (item, itemPath) => CheckItem(item, itemPath, warnings), masterPath);
+            }
+        });
         ForEach(root, "pages", warnings, (pageSpec, pagePath) =>
         {
             CheckFields(pageSpec, pagePath, PageFields, warnings);
@@ -190,8 +204,13 @@ public static partial class IdmlJson
             CheckSpacing(paragraph, paragraphPath, warnings, "borderOffset");
             CheckSpacing(paragraph, paragraphPath, warnings, "shadingOffset");
             ForEach(paragraph, "runs", warnings, (run, runPath) =>
-                CheckFields(run, runPath, ["text", "style", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)"),
-                paragraphPath);
+            {
+                CheckFields(run, runPath, ["text", "style", "marker", .. CharacterFormatFields], warnings, ParagraphOnlyFields, "a run (set it on the paragraph)");
+                if (Property(run, "marker") is not null && Property(run, "text") is { ValueKind: JsonValueKind.String } text && text.GetString()!.Length > 0)
+                {
+                    warnings.Add($"{runPath}: a run with marker prints the marker; its text is ignored (put the text in a run of its own).");
+                }
+            }, paragraphPath);
         }, path);
     }
 

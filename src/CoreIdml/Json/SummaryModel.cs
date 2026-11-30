@@ -24,13 +24,13 @@ public sealed class SummaryOptions
     /// <summary>
     /// Parts of the summary to include: "pages", "offPage", "stories", "links" (placed images), "resources" (styles,
     /// swatches, layers, tags, fonts), "conditions" (conditional text conditions and sets), "hyperlinks" (hyperlinks,
-    /// cross-references and bookmarks). Null includes all of them. Parts left out, and conditions or hyperlinks the
-    /// document does not have, are omitted from the JSON.
+    /// cross-references and bookmarks), "masters" (master pages and their items). Null includes all of them. Parts left
+    /// out, and conditions or hyperlinks the document does not have, are omitted from the JSON.
     /// </summary>
     public List<string>? Sections { get; set; }
 
     /// <summary>The section names <see cref="Sections"/> accepts.</summary>
-    public static IReadOnlyList<string> SectionNames { get; } = ["pages", "offPage", "stories", "links", "resources", "conditions", "hyperlinks"];
+    public static IReadOnlyList<string> SectionNames { get; } = ["pages", "offPage", "stories", "links", "resources", "conditions", "hyperlinks", "masters"];
 }
 
 public sealed class DocumentSummary
@@ -83,6 +83,44 @@ public sealed class DocumentSummary
 
     /// <summary>Bookmarks as a tree of titles (the PDF outline).</summary>
     public List<BookmarkSummary>? Bookmarks { get; set; }
+
+    /// <summary>
+    /// Master pages: what repeats on the pages applying them. With a page filter, only the masters those pages show
+    /// (with the masters they are based on).
+    /// </summary>
+    public List<MasterSummary>? Masters { get; set; }
+}
+
+public sealed class MasterSummary
+{
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>"A-Master": the prefix, a hyphen and the base name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The prefix the Pages panel shows on the pages applying the master ("A").</summary>
+    public string Prefix { get; set; } = string.Empty;
+
+    /// <summary>The master whose items show behind this one's.</summary>
+    public string? BasedOn { get; set; }
+
+    /// <summary>Indices of the document pages applying this master.</summary>
+    public List<int> UsedBy { get; set; } = [];
+
+    /// <summary>The master's pages (left and right for a two-page master) with their items, positions relative to that page.</summary>
+    public List<MasterPageSummary> Pages { get; set; } = [];
+}
+
+public sealed class MasterPageSummary
+{
+    /// <summary>"left" or "right" for a two-page master; absent for a one-page master.</summary>
+    public string? Side { get; set; }
+
+    public double Width { get; set; }
+
+    public double Height { get; set; }
+
+    public List<ItemSummary> Items { get; set; } = [];
 }
 
 public sealed class ConditionSummary
@@ -149,6 +187,12 @@ public sealed class PageSummary
     public double Width { get; set; }
 
     public double Height { get; set; }
+
+    /// <summary>The master the page applies ("A-Master"); absent for none.</summary>
+    public string? Master { get; set; }
+
+    /// <summary>True when the page's spread hides master items (Hide Master Items); absent otherwise.</summary>
+    public bool? MasterItemsHidden { get; set; }
 
     public List<ItemSummary> Items { get; set; } = [];
 }

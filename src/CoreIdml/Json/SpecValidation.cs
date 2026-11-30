@@ -161,34 +161,15 @@ public static partial class IdmlJson
             paragraphStyles.Add(paragraphStyleSpecs[i].Name);
         }
 
-        var pageCount = document.Pages.Count;
-        var nextExisting = 0;
-        // Text frames the spec makes before a given item, by name and label (what continueFrom looks for).
-        var frames = new HashSet<string>(StringComparer.Ordinal);
-        var pages = spec.Pages ?? [];
-        for (var p = 0; p < pages.Count; p++)
+        // Text frames the spec makes before a given item, by name and label (what continueFrom looks for); frameExists
+        // says whether the document has one already where the items go.
+        void CheckItems(List<ItemSpec>? itemList, string ownerPath, string listName, HashSet<string> frames, Func<string, bool> frameExists)
         {
-            var pagePath = $"pages[{p}]";
-            if (pages[p].Index is { } index)
-            {
-                if (index < 0 || index >= pageCount)
-                {
-                    Add(pagePath, $"Page index {index} does not exist.", IdmlErrorKind.NotFound);
-                }
-            }
-            else if (reuseExistingPages && nextExisting < pageCount)
-            {
-                nextExisting++;
-            }
-            else
-            {
-                pageCount++;
-            }
-            var items = pages[p].Items ?? [];
+            var items = itemList ?? [];
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
-                var path = $"{pagePath}.items[{i}]";
+                var path = $"{ownerPath}.{listName}[{i}]";
                 var type = item.Type.ToLowerInvariant();
                 if (type is not ("text" or "rectangle" or "ellipse" or "line" or "image" or "table"))
                 {
@@ -225,7 +206,7 @@ public static partial class IdmlJson
                         Choice<VerticalJustification>(item.VerticalAlign, "verticalAlign", path);
                         if (item.ContinueFrom is { } previous)
                         {
-                            if (!frames.Contains(previous) && document.FindPageItem(previous) is not TextFrame)
+                            if (!frames.Contains(previous) && !frameExists(previous))
                             {
                                 Add(path, $"continueFrom: no text frame named '{previous}'.", IdmlErrorKind.NotFound);
                             }
@@ -247,6 +228,10 @@ public static partial class IdmlJson
                                 {
                                     CharacterStyle(runs[k].Style, $"{paragraphPath}.runs[{k}]");
                                     Format(runs[k], $"{paragraphPath}.runs[{k}]", paragraph: false);
+                                    if (runs[k].Marker is { } marker && !IsPageNumberMarker(marker))
+                                    {
+                                        Add($"{paragraphPath}.runs[{k}]", MarkerError(marker));
+                                    }
                                 }
                             }
                         }
@@ -276,6 +261,52 @@ public static partial class IdmlJson
                         break;
                 }
             }
+        }
+
+        // Masters: which master each fills or adds, then their items (threads stay within a master).
+        var masterPlans = PlanMasters(document, spec, reuseExistingPages, (path, message, kind) => Add(path, message, kind));
+        for (var m = 0; m < masterPlans.Count; m++)
+        {
+            var plan = masterPlans[m];
+            var masterPath = $"masters[{plan.Index}]";
+            if (plan.PageCount != 2 && (plan.Spec.Left ?? plan.Spec.Right) is not null)
+            {
+                Add(masterPath, $"left and right need a two-page master; '{plan.Name}' has one page (two-page masters come with facingPages).");
+            }
+            var masterFrames = new HashSet<string>(StringComparer.Ordinal);
+            bool ExistingFrame(string name) => plan.Existing?.AllPageItems.Any(item => item is TextFrame && (item.Name == name || item.Label == name)) == true;
+            CheckItems(plan.Spec.Items, masterPath, "items", masterFrames, ExistingFrame);
+            CheckItems(plan.Spec.Left, masterPath, "left", masterFrames, ExistingFrame);
+            CheckItems(plan.Spec.Right, masterPath, "right", masterFrames, ExistingFrame);
+        }
+
+        var pageCount = document.Pages.Count;
+        var nextExisting = 0;
+        var pageFrames = new HashSet<string>(StringComparer.Ordinal);
+        var pages = spec.Pages ?? [];
+        for (var p = 0; p < pages.Count; p++)
+        {
+            var pagePath = $"pages[{p}]";
+            if (pages[p].Index is { } index)
+            {
+                if (index < 0 || index >= pageCount)
+                {
+                    Add(pagePath, $"Page index {index} does not exist.", IdmlErrorKind.NotFound);
+                }
+            }
+            else if (reuseExistingPages && nextExisting < pageCount)
+            {
+                nextExisting++;
+            }
+            else
+            {
+                pageCount++;
+            }
+            if (pages[p].Master is { } masterName && !ResolveSpecMaster(document, masterPlans, masterName).Found)
+            {
+                Add(pagePath, MasterMissing(document, masterPlans, masterName), IdmlErrorKind.NotFound);
+            }
+            CheckItems(pages[p].Items, pagePath, "items", pageFrames, name => document.FindPageItem(name) is TextFrame);
         }
         return errors;
     }

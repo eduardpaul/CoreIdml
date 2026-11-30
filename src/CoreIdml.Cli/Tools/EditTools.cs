@@ -139,10 +139,10 @@ internal static class EditTools
         {
             Name = "idml_apply",
             Title = "Apply JSON spec",
-            Description = "Add a document spec's colours, styles (updated when the name exists) and pages to an existing document. Pages without index are appended; {\"index\":N,\"items\":[...]} draws on existing page N (0-based). Returns the added items (id, name, type, pageIndex, story), warnings for ignored spec fields, and with checkFit the text that does not fit.",
+            Description = "Add a document spec's colours, styles (updated when the name exists), masters (filling one of the same name or prefix) and pages to an existing document. Pages without index are appended; {\"index\":N,\"items\":[...]} draws on existing page N (0-based); \"master\" applies a master. Returns the added items (id, name, type, pageIndex, story; master items with master and side), warnings for ignored spec fields, and with checkFit the text that does not fit.",
             // The full schema is idml_create's (repeating it here would double its cost in every tool listing).
             InputSchema = Schema.Edit(
-                """ "spec":{"type":"object","description":"Fields as in idml_create's spec schema, without page: colors, characterStyles, paragraphStyles, pages."},""" +
+                """ "spec":{"type":"object","description":"Fields as in idml_create's spec schema, without page: colors, gradients, objectStyles, characterStyles, paragraphStyles, masters, pages."},""" +
                 CheckFitProperty + "," + PdfTools.FontProperties,
                 "spec"),
             Access = ToolAccess.Edit,
@@ -150,13 +150,13 @@ internal static class EditTools
             {
                 var json = SpecJson(edit.Args);
                 var warnings = IdmlJson.CheckSpec(json);
-                var before = edit.Document.AllPageItems.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+                var before = edit.Document.AllPageItemsWithMasters.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
                 IdmlJson.Apply(edit.Document, json);
                 var result = new JsonObject
                 {
                     ["ok"] = true,
                     ["pageCount"] = edit.Document.Pages.Count,
-                    ["added"] = new JsonArray([.. edit.Document.AllPageItems.Where(item => !before.Contains(item.Id)).Select(ItemEntry)]),
+                    ["added"] = new JsonArray([.. edit.Document.AllPageItemsWithMasters.Where(item => !before.Contains(item.Id)).Select(ItemEntry)]),
                     ["warnings"] = JsonText.Array(warnings),
                 };
                 if (edit.Args.Bool("checkFit"))
@@ -170,7 +170,7 @@ internal static class EditTools
         {
             Name = "idml_create",
             Title = "Create document",
-            Description = "Create a new .idml from a document spec (page setup, colours, styles, pages of text, table, image, rectangle, ellipse and line items). Returns the validation report, pages with the created items (id, name, type, pageIndex, story), warnings for ignored spec fields, and with checkFit the text that does not fit. Then idml_render_page each page.",
+            Description = "Create a new .idml from a document spec (page setup, colours, styles, masters, pages of text, table, image, rectangle, ellipse and line items). Put what repeats on every page (running heads, rules, folios with a pageNumber marker) on a master, not on each page. Returns the validation report, pages with the created items (id, name, type, pageIndex, story) and their master, masters with theirs, warnings for ignored spec fields, and with checkFit the text that does not fit. Then idml_render_page each page.",
             InputSchema = SpecSchema.Object(
                 SpecSchema.Property + "," +
                 """ "outPath":{"type":"string","description":"Absolute path of the new .idml"},""" + CheckFitProperty + "," + PdfTools.FontProperties,
@@ -188,9 +188,21 @@ internal static class EditTools
                 {
                     var entry = new JsonObject();
                     LayoutTools.AddPage(entry, page);
+                    if (page.AppliedMaster is { } master)
+                    {
+                        entry["master"] = master.Name;
+                    }
                     entry["items"] = new JsonArray([.. page.PageItems.Select(ItemEntry)]);
                     return (JsonNode)entry;
                 })]);
+                if (document.MasterSpreads.Any(master => master.PageItems.Count > 0))
+                {
+                    result["masters"] = new JsonArray([.. document.MasterSpreads.Select(master => (JsonNode)new JsonObject
+                    {
+                        ["name"] = master.Name,
+                        ["items"] = new JsonArray([.. master.PageItems.Select(ItemEntry)]),
+                    })]);
+                }
                 result["warnings"] = JsonText.Array(warnings);
                 if (args.Bool("checkFit"))
                 {

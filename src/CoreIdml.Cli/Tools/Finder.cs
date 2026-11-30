@@ -43,13 +43,20 @@ internal static class Finder
         var truncated = false;
         var items = new JsonArray();
         var storyPages = new Dictionary<string, SortedSet<int>>(StringComparer.Ordinal);
-        foreach (var item in document.AllPageItems)
+        var storyMasters = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Master items too, after the pages' (they have no page index: they show on every page applying their master).
+        foreach (var item in document.AllPageItemsWithMasters)
         {
+            var master = item.Spread as MasterSpread;
             var page = item.Page;
-            var index = page is null ? (int?)null : pageIndex.GetValueOrDefault(page.Id);
+            var index = page is null || master is not null ? (int?)null : pageIndex.GetValueOrDefault(page.Id);
             if (item is TextFrame textFrame && index is { } shown)
             {
                 (storyPages.TryGetValue(textFrame.StoryId, out var set) ? set : storyPages[textFrame.StoryId] = []).Add(shown);
+            }
+            if (item is TextFrame masterFrame && master is not null)
+            {
+                storyMasters.TryAdd(masterFrame.StoryId, master.Name);
             }
             if (name is null && label is null && tag is null && kind is null)
             {
@@ -79,6 +86,8 @@ internal static class Finder
                 ["label"] = item.Label,
                 ["tag"] = itemTag,
                 ["pageIndex"] = index,
+                ["master"] = master?.Name,
+                ["side"] = master is not null && page is not null ? LayoutTools.MasterSide(page) : null,
                 ["x"] = Math.Round(bounds.X, 3),
                 ["y"] = Math.Round(bounds.Y, 3),
                 ["width"] = Math.Round(bounds.Width, 3),
@@ -130,6 +139,7 @@ internal static class Finder
                 stories.Add((JsonNode)WithoutNulls(new JsonObject
                 {
                     ["id"] = story.Id,
+                    ["master"] = storyMasters.GetValueOrDefault(story.Id),
                     ["tag"] = storyTag,
                     ["frames"] = JsonText.Array(story.Frames.Select(frame => frame.Id)),
                     ["pages"] = pages is null ? null : JsonText.Array(pages),

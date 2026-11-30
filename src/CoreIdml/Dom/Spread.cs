@@ -18,6 +18,16 @@ public class Spread : IdmlNode
 
     public Matrix Transform => Matrix.Parse(GetAttribute("ItemTransform"));
 
+    /// <summary>
+    /// Whether the pages of this spread show their master's items (<c>Spread@ShowMasterItems</c>; InDesign's Hide/Show
+    /// Master Items, a per-spread switch: 01-doc-masters p10 and p11 share one spread with it off).
+    /// </summary>
+    public bool ShowMasterItems
+    {
+        get => GetAttribute("ShowMasterItems") != "false";
+        set => SetAttribute("ShowMasterItems", value ? "true" : "false");
+    }
+
     public IReadOnlyList<Page> Pages => Element.Elements("Page").Select(page => new Page(Document, this, page)).ToList();
 
     /// <summary>Top-level page items in z-order (back to front).</summary>
@@ -117,13 +127,135 @@ public class Spread : IdmlNode
     }
 }
 
-/// <summary>A master (parent) spread whose items repeat on every page that applies it.</summary>
+/// <summary>
+/// A master (parent) spread whose items repeat on every page that applies it. InDesign names it
+/// <c>Prefix-BaseName</c> ("A-Master"), stores both parts (<c>NamePrefix</c>, <c>BaseName</c>) and names each of its
+/// pages after the prefix (01-doc-masters: pages "A", "B", "C").
+/// </summary>
 public sealed class MasterSpread : Spread
 {
+    /// <summary>InDesign limits a master's prefix to four characters.</summary>
+    public const int MaxPrefixLength = 4;
+
     internal MasterSpread(IdmlDocument document, string partPath, XElement element)
         : base(document, partPath, element)
     {
     }
 
+    /// <summary>The full name, <c>Prefix-BaseName</c> ("A-Master").</summary>
     public string Name => GetAttribute("Name") ?? string.Empty;
+
+    /// <summary>
+    /// The prefix pages show in the Pages panel ("A"): one to four characters, unique among the masters. Changing it
+    /// renames the master and its pages.
+    /// </summary>
+    public string Prefix
+    {
+        get => GetAttribute("NamePrefix") ?? (Name.IndexOf('-', StringComparison.Ordinal) is > 0 and var dash ? Name[..dash] : Name);
+        set
+        {
+            CheckPrefix(value);
+            if (value == Prefix)
+            {
+                return;
+            }
+            if (Document.MasterSpreads.Any(master => master.Id != Id && master.Prefix == value))
+            {
+                throw new IdmlException($"Another master already has the prefix '{value}'.");
+            }
+            var baseName = BaseName;
+            SetAttribute("NamePrefix", value);
+            SetAttribute("Name", value + "-" + baseName);
+            foreach (var page in Element.Elements("Page"))
+            {
+                page.SetAttributeValue("Name", value);
+            }
+        }
+    }
+
+    /// <summary>The name after the prefix ("Master").</summary>
+    public string BaseName
+    {
+        get => GetAttribute("BaseName") ?? (Name.IndexOf('-', StringComparison.Ordinal) is > 0 and var dash ? Name[(dash + 1)..] : Name);
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new IdmlException("A master needs a base name.");
+            }
+            var prefix = Prefix;
+            SetAttribute("BaseName", value);
+            SetAttribute("Name", prefix + "-" + value);
+        }
+    }
+
+    /// <summary>
+    /// The master this one is based on: its items show behind this master's. InDesign stores it as
+    /// <c>AppliedMaster</c> on each page of the master (01-doc-masters: B-Master's pages carry A-Master's id). Null for
+    /// none. A master cannot be based on itself or on a master based on it.
+    /// </summary>
+    public MasterSpread? BasedOn
+    {
+        get => Pages.Select(page => page.AppliedMaster).FirstOrDefault(master => master is not null);
+        set
+        {
+            foreach (var page in Pages)
+            {
+                page.AppliedMaster = value;
+            }
+        }
+    }
+
+    /// <summary>The document pages that apply this master (directly, not through a master based on it).</summary>
+    public IReadOnlyList<Page> AppliedTo => Document.Pages.Where(page => page.GetAttribute("AppliedMaster") == Id).ToList();
+
+    /// <summary>
+    /// Deletes the master with its items (a text frame's story goes too). Pages and masters that applied it get
+    /// <paramref name="replacement"/>, or no master; their overrides of its items are dropped and the overriding
+    /// copies stay on the pages as ordinary items, as when InDesign applies another master.
+    /// </summary>
+    public void Remove(MasterSpread? replacement = null)
+    {
+        if (replacement is not null && (replacement.Id == Id || replacement.Document != Document))
+        {
+            throw new IdmlException("The replacement must be another master of the same document.");
+        }
+        foreach (var master in Document.MasterSpreads.Where(master => master.Id != Id))
+        {
+            foreach (var page in master.Pages.Where(page => page.GetAttribute("AppliedMaster") == Id))
+            {
+                // A replacement based on the dependant itself would make a loop: such a master gets none.
+                page.AppliedMaster = replacement is not null && !replacement.IsBasedOn(master) ? replacement : null;
+            }
+        }
+        foreach (var page in AppliedTo)
+        {
+            page.AppliedMaster = replacement;
+        }
+        Document.RemoveItems(PageItems);
+        Document.RemoveManifestReference(PartPath);
+        Document.Package.Remove(PartPath);
+    }
+
+    /// <summary>True when this master is <paramref name="master"/> or is based on it, through any number of masters.</summary>
+    internal bool IsBasedOn(MasterSpread master)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (MasterSpread? current = this; current is not null && seen.Add(current.Id); current = current.BasedOn)
+        {
+            if (current.Id == master.Id)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal static void CheckPrefix(string prefix)
+    {
+        if (string.IsNullOrWhiteSpace(prefix) || prefix.Length > MaxPrefixLength || prefix.Contains('-', StringComparison.Ordinal))
+        {
+            throw new IdmlException($"A master prefix is 1 to {MaxPrefixLength} characters without '-' ('{prefix}' is not).");
+        }
+    }
 }

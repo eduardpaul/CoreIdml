@@ -21,6 +21,7 @@ internal static class McpPrompts
         5. idml_validate before handing over.
         6. idml_render_page to look at a page; idml_to_pdf for a PDF with missing-font/link/overset report.
         New document: idml_list_fonts for real font/style names; idml_create with checkFit: true (read its warnings); idml_render_page each page; fix with idml_edit_item calls in one idml_batch, not by recreating.
+        Masters: what repeats on every page (running heads, rules, logos, folios with a pageNumber marker) goes on a master (spec masters), drawn once, not on each page. idml_set_master applies one to pages; master items are edited for every page, or overridden on one with pageIndex.
         Coordinates: points, page-relative, top-left origin, y down. Page indices 0-based.
         """;
 
@@ -62,7 +63,7 @@ internal static class McpPrompts
             arguments => $"""
                 In the InDesign document {arguments["path"]}, make this change: {arguments["change"]}
 
-                1. Locate the items with idml_find or idml_summarize (pages filter).
+                1. Locate the items with idml_find or idml_summarize (pages filter). Something on every page (header, folio) is usually a master item: edit it once for all pages, or pass pageIndex to change it on one page only.
                 2. Put the edits in one idml_batch: dryRun: true first, then for real, writing to {Out(arguments)}.
                 3. Verify with idml_check_fit, idml_validate and idml_render_page on the changed pages.
                 """),

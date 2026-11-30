@@ -97,7 +97,7 @@ public static partial class IdmlJson
         return document;
     }
 
-    /// <summary>Adds the colours, styles and pages of a JSON spec to an existing document (pages are appended).</summary>
+    /// <summary>Adds the colours, styles, masters and pages of a JSON spec to an existing document (pages are appended).</summary>
     public static void Apply(IdmlDocument document, string json) => Render(document, ParseSpec(json), reuseExistingPages: false);
 
     public static void Apply(IdmlDocument document, DocumentSpec spec) => Render(document, spec, reuseExistingPages: false);
@@ -211,6 +211,8 @@ public static partial class IdmlJson
             document.Styles.AddParagraphStyle(style.Name, ToParagraphFormat(document, style), basedOn);
         }
 
+        var masterPlans = RenderMasters(document, spec, reuseExistingPages, unit);
+
         var nextExisting = 0;
         foreach (var pageSpec in spec.Pages ?? [])
         {
@@ -228,18 +230,23 @@ public static partial class IdmlJson
             {
                 page = document.AddPage();
             }
+            if (pageSpec.Master is { } masterName)
+            {
+                page.AppliedMaster = ResolveSpecMaster(document, masterPlans, masterName).Resolve();
+            }
             if (ToSpacing(pageSpec.Margins, unit) is { } margins)
             {
                 page.Margins = margins;
             }
             foreach (var item in pageSpec.Items ?? [])
             {
-                RenderItem(document, page, item, unit);
+                RenderItem(document, page, item, unit, name => document.FindPageItem(name) as TextFrame);
             }
         }
     }
 
-    private static void RenderItem(IdmlDocument document, Page page, ItemSpec item, string? unit)
+    /// <summary>Draws one spec item on <paramref name="page"/>; <paramref name="findFrame"/> finds the frame a continueFrom names.</summary>
+    private static void RenderItem(IdmlDocument document, Page page, ItemSpec item, string? unit, Func<string, TextFrame?> findFrame)
     {
         double U(double value) => Units.FromUnit(value, unit);
         var bounds = new Rect(U(item.X), U(item.Y), U(item.Width), U(item.Height));
@@ -299,7 +306,7 @@ public static partial class IdmlJson
                 }
                 if (item.ContinueFrom is { } previousName)
                 {
-                    var previous = document.FindPageItem(previousName) as TextFrame
+                    var previous = findFrame(previousName)
                         ?? throw new IdmlException(IdmlErrorKind.NotFound, $"continueFrom: no text frame named '{previousName}'.");
                     previous.ThreadTo(frame);
                 }
@@ -418,7 +425,15 @@ public static partial class IdmlJson
             foreach (var run in paragraphSpec.Runs ?? [])
             {
                 var characterStyle = run.Style is { } runStyle ? RequireCharacterStyle(document, runStyle) : null;
-                paragraph.AddText(run.Text, characterStyle, ToCharacterFormatOrNull(document, run));
+                if (run.Marker is not null)
+                {
+                    // Only pageNumber is known (checked before the build): InDesign's <?ACE 18?>.
+                    paragraph.AddPageNumber(characterStyle, ToCharacterFormatOrNull(document, run));
+                }
+                else
+                {
+                    paragraph.AddText(run.Text, characterStyle, ToCharacterFormatOrNull(document, run));
+                }
             }
         }
     }

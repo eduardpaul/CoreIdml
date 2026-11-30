@@ -123,6 +123,9 @@ public sealed partial class IdmlDocument : IDisposable
     /// <summary>Page items on every spread, nested items (groups) included.</summary>
     public IEnumerable<PageItem> AllPageItems => Spreads.SelectMany(spread => spread.AllPageItems);
 
+    /// <summary>Page items on every spread, then on every master spread, nested items included.</summary>
+    public IEnumerable<PageItem> AllPageItemsWithMasters => AllPageItems.Concat(MasterSpreads.SelectMany(master => master.AllPageItems));
+
     internal XElement? DocumentPreference =>
         Package.TryGetXml(PreferencesPath)?.Root?.Element("DocumentPreference");
 
@@ -155,7 +158,7 @@ public sealed partial class IdmlDocument : IDisposable
 
         var document = new IdmlDocument(package);
         document.ApplyDocumentSetup(options);
-        document.AddMasterSpread("A", "Master");
+        document.CreateMasterSpread("A", "Master", options.FacingPages ? 2 : 1, primaryTextFrame: false);
         for (var i = 0; i < options.PageCount; i++)
         {
             document.AddPage();
@@ -207,6 +210,99 @@ public sealed partial class IdmlDocument : IDisposable
     {
     }
 
+    /// <summary>Appends a page applying <paramref name="master"/> (null: none) at the end of the document.</summary>
+    public Page AddPage(MasterSpread? master)
+    {
+        var page = AddPage();
+        page.AppliedMaster = master;
+        return page;
+    }
+
+    /// <summary>Inserts a page applying <paramref name="master"/> (null: none) so that it becomes page <paramref name="index"/>.</summary>
+    public Page InsertPage(int index, MasterSpread? master)
+    {
+        if (master is not null && master.Document != this)
+        {
+            throw new IdmlException("The master belongs to another document.");
+        }
+        var page = InsertPage(index);
+        page.AppliedMaster = master;
+        return page;
+    }
+
+    /// <summary>
+    /// Adds a master spread. <paramref name="name"/> is <c>Prefix-BaseName</c> ("B-Chapter": prefix B, base name
+    /// Chapter; a prefix is 1 to 4 characters), or a base name alone ("Chapter"), which gets the first free letter
+    /// as its prefix. The master has two pages in a facing-pages document and one otherwise, unless
+    /// <paramref name="pageCount"/> says (1 or 2; 01-doc-masters' C-Master is a one-page master of a facing document).
+    /// Its pages are laid out as InDesign lays them: a left page right of x = -width, a right page from 0, a single page
+    /// centred on the spread origin, each named after the prefix.
+    /// </summary>
+    public MasterSpread AddMasterSpread(string name, MasterSpread? basedOn = null, int? pageCount = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (basedOn is not null && basedOn.Document != this)
+        {
+            throw new IdmlException("The based-on master belongs to another document.");
+        }
+        var count = pageCount ?? (FacingPages ? 2 : 1);
+        if (count is < 1 or > 2)
+        {
+            throw new IdmlException($"A master has 1 or 2 pages, not {count}.");
+        }
+        var masters = MasterSpreads;
+        var (prefix, baseName) = SplitMasterName(name);
+        prefix ??= NextMasterPrefix(masters);
+        MasterSpread.CheckPrefix(prefix);
+        if (masters.Any(master => master.Prefix == prefix))
+        {
+            throw new IdmlException($"A master with the prefix '{prefix}' exists already ({masters.First(master => master.Prefix == prefix).Name}).");
+        }
+        var master = CreateMasterSpread(prefix, baseName, count, primaryTextFrame: true);
+        if (basedOn is not null)
+        {
+            master.BasedOn = basedOn;
+        }
+        return master;
+    }
+
+    /// <summary>
+    /// The master named <paramref name="nameOrPrefix"/> ("B-Chapter"), or with that prefix ("B"); an exact match first,
+    /// then one ignoring case. Null when there is none.
+    /// </summary>
+    public MasterSpread? FindMasterSpread(string nameOrPrefix)
+    {
+        ArgumentNullException.ThrowIfNull(nameOrPrefix);
+        var masters = MasterSpreads;
+        return masters.FirstOrDefault(master => master.Name == nameOrPrefix)
+            ?? masters.FirstOrDefault(master => master.Prefix == nameOrPrefix)
+            ?? masters.FirstOrDefault(master => string.Equals(master.Name, nameOrPrefix, StringComparison.OrdinalIgnoreCase))
+            ?? masters.FirstOrDefault(master => string.Equals(master.Prefix, nameOrPrefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>"B-Chapter" → (B, Chapter); "Chapter" or "Front-Cover" (a part before '-' longer than a prefix) → (null, name).</summary>
+    internal static (string? Prefix, string BaseName) SplitMasterName(string name)
+    {
+        var dash = name.IndexOf('-', StringComparison.Ordinal);
+        return dash is > 0 and <= MasterSpread.MaxPrefixLength && dash < name.Length - 1 && !string.IsNullOrWhiteSpace(name[..dash])
+            ? (name[..dash], name[(dash + 1)..])
+            : (null, name);
+    }
+
+    /// <summary>The first prefix no master uses: A to Z, then AA, AB, ...</summary>
+    internal static string NextMasterPrefix(IReadOnlyList<MasterSpread> masters)
+    {
+        var used = masters.Select(master => master.Prefix).ToHashSet(StringComparer.Ordinal);
+        for (var n = 0; ; n++)
+        {
+            var prefix = n < 26 ? ((char)('A' + n)).ToString() : $"{(char)('A' + (n / 26) - 1)}{(char)('A' + (n % 26))}";
+            if (!used.Contains(prefix))
+            {
+                return prefix;
+            }
+        }
+    }
+
     /// <summary>Appends a page at the end of the document, honouring facing pages.</summary>
     public Page AddPage()
     {
@@ -237,6 +333,20 @@ public sealed partial class IdmlDocument : IDisposable
 
     public IEnumerable<PageItem> FindPageItems(string name) =>
         AllPageItems.Where(item => item.Name == name || item.Label == name);
+
+    /// <summary>
+    /// Like <see cref="FindPageItem(string)"/>, and with <paramref name="includeMasters"/> also on the master spreads,
+    /// after the document's spreads (a page's override of a master item has the master item's name).
+    /// </summary>
+    public PageItem? FindPageItem(string name, bool includeMasters)
+    {
+        var items = includeMasters ? AllPageItemsWithMasters.ToList() : AllPageItems.ToList();
+        return items.Find(item => item.Name == name) ?? items.Find(item => item.Label == name);
+    }
+
+    /// <summary>Like <see cref="FindPageItems(string)"/>, and with <paramref name="includeMasters"/> also on the master spreads.</summary>
+    public IEnumerable<PageItem> FindPageItems(string name, bool includeMasters) =>
+        (includeMasters ? AllPageItemsWithMasters : AllPageItems).Where(item => item.Name == name || item.Label == name);
 
     public Story? FindStory(string id)
     {
@@ -427,7 +537,13 @@ public sealed partial class IdmlDocument : IDisposable
         return new Spread(this, path, spread);
     }
 
-    private void AddMasterSpread(string prefix, string baseName)
+    /// <summary>
+    /// Writes a master spread part the way InDesign 20 does (01-doc-masters): identity spread transform, the name in
+    /// three attributes, <c>PrimaryTextFrame="n"</c> when it has none, pages named after the prefix. The default
+    /// A-Master of <see cref="Create"/> leaves out <c>PrimaryTextFrame</c>, as every release before masters were
+    /// authorable wrote it, so documents without masters in their spec come out unchanged.
+    /// </summary>
+    private MasterSpread CreateMasterSpread(string prefix, string baseName, int pageCount, bool primaryTextFrame)
     {
         var size = PageSize;
         var id = NewId();
@@ -441,6 +557,7 @@ public sealed partial class IdmlDocument : IDisposable
             new XAttribute("BaseName", baseName),
             new XAttribute("ShowMasterItems", "true"),
             new XAttribute("PageCount", "0"),
+            primaryTextFrame ? new XAttribute("PrimaryTextFrame", IdmlNames.NoReference) : null,
             new XElement("Properties", new XElement("PageColor", new XAttribute("type", "enumeration"), "UseMasterColor")));
         var root = IdmlXml.PackageRoot("MasterSpread", DomVersion);
         root.Add(master);
@@ -448,7 +565,7 @@ public sealed partial class IdmlDocument : IDisposable
         AddManifestReference("MasterSpread", path);
 
         var wrapper = new MasterSpread(this, path, master);
-        if (FacingPages)
+        if (pageCount == 2)
         {
             wrapper.AppendPage(-size.Width, size, master: null, name: prefix);
             wrapper.AppendPage(0, size, master: null, name: prefix);
@@ -457,6 +574,7 @@ public sealed partial class IdmlDocument : IDisposable
         {
             wrapper.AppendPage(-size.Width / 2, size, master: null, name: prefix);
         }
+        return wrapper;
     }
 
     private void UpdatePageCounts(Page newPage)

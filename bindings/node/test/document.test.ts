@@ -204,6 +204,23 @@ describe('creating and editing', () => {
     assert.equal(fromJson.summary({ sections: [] }).pageCount, 2);
   });
 
+  test('masters: a spec master with a page-number folio, a page applying none, the summary masters section', () => {
+    using doc = idml.create({
+      page: { facingPages: true },
+      masters: [
+        { name: 'A-Master', right: [{ type: 'text', name: 'Folio', x: 500, y: 800, width: 60, height: 14, paragraphs: [{ runs: [{ marker: 'pageNumber' }] }] }] },
+        { name: 'Opener', basedOn: 'A' },
+      ],
+      pages: [{}, { master: 'Opener' }, { master: 'none' }],
+    });
+    const summary = doc.summary({ sections: ['pages', 'masters'] });
+    assert.deepEqual(summary.pages!.map((page) => page.master), ['A-Master', 'B-Opener', undefined]);
+    const masters = summary.masters!;
+    assert.deepEqual(masters.map((master) => [master.name, master.basedOn, master.usedBy]), [['A-Master', undefined, [0]], ['B-Opener', 'A-Master', [1]]]);
+    assert.equal(masters[0]!.pages[1]!.side, 'right');
+    assert.equal(masters[0]!.pages[1]!.items[0]!.name, 'Folio');
+  });
+
   test('a bytes round trip keeps the package byte for byte', () => {
     const original = new Uint8Array(readFileSync(article));
     using doc = idml.open(original);

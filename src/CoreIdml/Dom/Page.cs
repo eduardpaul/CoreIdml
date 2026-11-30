@@ -33,7 +33,12 @@ public sealed class Page : IdmlNode
         }
     }
 
-    /// <summary>The master spread applied to this page, if any.</summary>
+    /// <summary>
+    /// The master spread applied to this page, if any (<c>AppliedMaster</c>: the master's id, or <c>n</c> for [None]).
+    /// On a master's own page it is the master that master is based on. Applying another master resets
+    /// <see cref="MasterPageTransform"/> and drops the page's overrides: the overriding copies stay on the page as
+    /// ordinary items, as in InDesign.
+    /// </summary>
     public MasterSpread? AppliedMaster
     {
         get
@@ -41,10 +46,180 @@ public sealed class Page : IdmlNode
             var id = GetAttribute("AppliedMaster");
             return string.IsNullOrEmpty(id) || id == IdmlNames.NoReference ? null : Document.MasterSpreads.FirstOrDefault(master => master.Id == id);
         }
+        set
+        {
+            if (value is not null && value.Document != Document)
+            {
+                throw new IdmlException("The master belongs to another document.");
+            }
+            if (value is not null && Spread is MasterSpread own && value.IsBasedOn(own))
+            {
+                throw new IdmlException($"Master '{own.Name}' cannot be based on '{value.Name}': that master {(value.Id == own.Id ? "is itself" : "is based on it")}.");
+            }
+            var id = value?.Id ?? IdmlNames.NoReference;
+            if (GetAttribute("AppliedMaster") == id)
+            {
+                return;
+            }
+            SetAttribute("AppliedMaster", id);
+            SetAttribute("MasterPageTransform", Matrix.Identity.ToString());
+            SetAttribute("OverrideList", string.Empty);
+        }
     }
 
     /// <summary>Extra transform applied to master items on this page (<c>MasterPageTransform</c>).</summary>
     public Matrix MasterPageTransform => Matrix.Parse(GetAttribute("MasterPageTransform"));
+
+    /// <summary>
+    /// The page of <see cref="AppliedMaster"/> drawn behind this one: in a two-page master, its left page for left
+    /// pages and its right page for the others; a one-page master's only page for every page (01-doc-masters p6 applies
+    /// the one-page C-Master to a left page of a facing document).
+    /// </summary>
+    public Page? MasterPage => MasterPageFor(AppliedMaster);
+
+    /// <summary>
+    /// Maps the spread coordinates of <see cref="MasterPage"/>'s master to this page's spread coordinates: out of the
+    /// master page, through <see cref="MasterPageTransform"/>, onto this page. Identity-like (a translation) unless the
+    /// master's page size differs from this page's and InDesign stored a scaling transform.
+    /// </summary>
+    public Matrix MasterToPage => MasterPage is { } masterPage ? MasterToPageVia(masterPage) : Matrix.Identity;
+
+    /// <summary>
+    /// The master items shown on this page, back to front: the items of the masters it is based on first, then its
+    /// master's own, each on the master page drawn behind this page (<see cref="MasterPage"/>). Items this page
+    /// overrides (or overrode and then deleted or detached) are left out, as are the items the masters themselves
+    /// override, and every item when the spread hides master items (<see cref="Spread.ShowMasterItems"/>).
+    /// </summary>
+    public IReadOnlyList<PageItem> MasterItems => [.. MasterLayers().SelectMany(layer => layer.Items)];
+
+    /// <summary>
+    /// Copies a master item onto this page as an override, as InDesign's Override does: the copy sits where the master
+    /// draws it, the master item stops showing on this page, and the page's <c>OverrideList</c> pairs the master
+    /// item's id with the copy's (01-doc-masters p7: <c>OverrideList="… u33e u675"</c>, the copy u675 a plain item on
+    /// the document spread, with the master item's name and no <c>AllowOverrides</c>). A text frame gets its own copy
+    /// of its story. Overriding an item twice returns the existing copy.
+    /// </summary>
+    public PageItem OverrideMasterItem(PageItem masterItem)
+    {
+        ArgumentNullException.ThrowIfNull(masterItem);
+        var overrides = MasterOverrides;
+        if (overrides.FirstOrDefault(pair => pair.Master == masterItem.Id) is { Master: not null } existing)
+        {
+            return existing.Override is { } overrideId && Spread.AllPageItems.FirstOrDefault(item => item.Id == overrideId) is { } copy
+                ? copy
+                : throw new IdmlException($"Master item {masterItem.Id} was overridden on this page and then deleted or detached.");
+        }
+        if (masterItem.Parent is not null)
+        {
+            throw new IdmlException($"Item {masterItem.Id} is inside a group; override the group instead.");
+        }
+        var layer = MasterLayers().Find(layer => layer.Items.Exists(item => item.Element == masterItem.Element));
+        if (layer.MasterPage is null)
+        {
+            throw new IdmlException($"Item {masterItem.Id} is not a master item shown on page {Name}.");
+        }
+        var element = Document.CopyItemElement(masterItem);
+        element.Attribute("AllowOverrides")?.Remove();
+        element.SetAttributeValue("ItemTransform", masterItem.Transform.Then(MasterToPageVia(layer.MasterPage)).ToString());
+        // InDesign puts the override at the back of the page's items (01-doc-masters spreads u1f0 and u233: first).
+        if (Spread.Element.Elements().FirstOrDefault(child => PageItem.IsPageItemKind(child.Name.LocalName)) is { } first)
+        {
+            first.AddBeforeSelf(element);
+        }
+        else
+        {
+            Spread.Element.Add(element);
+        }
+        var list = GetAttribute("OverrideList");
+        var pair = masterItem.Id + " " + element.Attribute("Self")!.Value;
+        SetAttribute("OverrideList", string.IsNullOrWhiteSpace(list) ? pair : list.Trim() + " " + pair);
+        return PageItem.TryWrap(Document, Spread, element)!;
+    }
+
+    /// <summary>
+    /// The page's overrides of master items, from <c>OverrideList</c>: InDesign writes it as pairs of ids, the master
+    /// item and the page item that overrides it, or <c>n</c> when the override was deleted or detached (01-doc-masters:
+    /// p2 <c>"uf0 u3bd"</c>, p8 <c>"u2ed u531 u326 n"</c> after deleting the override of u326, p9 <c>"… u33e n"</c>
+    /// after detaching u33e's).
+    /// </summary>
+    internal IReadOnlyList<(string Master, string? Override)> MasterOverrides => ParseOverrides(GetAttribute("OverrideList"));
+
+    internal static List<(string Master, string? Override)> ParseOverrides(string? list)
+    {
+        var ids = (list ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var pairs = new List<(string, string?)>(ids.Length / 2 + 1);
+        for (var i = 0; i < ids.Length; i += 2)
+        {
+            var copy = i + 1 < ids.Length ? ids[i + 1] : null;
+            pairs.Add((ids[i], copy == IdmlNames.NoReference ? null : copy));
+        }
+        return pairs;
+    }
+
+    internal static string FormatOverrides(IEnumerable<(string Master, string? Override)> pairs) =>
+        string.Join(' ', pairs.Select(pair => pair.Master + " " + (pair.Override ?? IdmlNames.NoReference)));
+
+    /// <summary>
+    /// The masters drawn behind this page, furthest based-on master first, each with its master page and the items
+    /// it shows here. A master's items overridden by this page, or by the page of a master based on it, are left out.
+    /// </summary>
+    internal List<(MasterSpread Master, Page MasterPage, List<PageItem> Items)> MasterLayers()
+    {
+        var layers = new List<(MasterSpread, Page, List<PageItem>)>();
+        if (!Spread.ShowMasterItems)
+        {
+            return layers;
+        }
+        var (chain, hidden) = MasterChain();
+        foreach (var (master, masterPage) in chain)
+        {
+            var area = masterPage.SpreadBounds;
+            var items = master.PageItems.Where(item => !hidden.Contains(item.Id) && Intersects(item.SpreadBounds, area)).ToList();
+            layers.Add((master, masterPage, items));
+        }
+        return layers;
+    }
+
+    /// <summary>
+    /// The masters behind this page, furthest based-on master first, each with the master page drawn for this page
+    /// (whatever the spread's Hide Master Items), and the ids of the master items not shown here: those this page
+    /// overrides and those the pages of the masters in between override (B-Master's pages override A-Master's primary
+    /// text frame in 01-doc-masters, so no page applying B shows it).
+    /// </summary>
+    internal (List<(MasterSpread Master, Page MasterPage)> Chain, HashSet<string> Hidden) MasterChain()
+    {
+        var hidden = MasterOverrides.Select(pair => pair.Master).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var chain = new List<(MasterSpread, Page)>();
+        // InDesign has no limit on the depth; ten covers real documents and stops a damaged loop.
+        for (var master = AppliedMaster; master is not null && seen.Add(master.Id) && chain.Count < 10;)
+        {
+            if (MasterPageFor(master) is not { } masterPage)
+            {
+                break;
+            }
+            chain.Add((master, masterPage));
+            hidden.UnionWith(masterPage.MasterOverrides.Select(pair => pair.Master));
+            master = masterPage.AppliedMaster;
+        }
+        chain.Reverse();
+        return (chain, hidden);
+    }
+
+    private Page? MasterPageFor(MasterSpread? master)
+    {
+        if (master is null)
+        {
+            return null;
+        }
+        var pages = master.Pages;
+        return pages.Count == 0 ? null : pages.Count > 1 && !IsLeftPage ? pages[^1] : pages[0];
+    }
+
+    private Matrix MasterToPageVia(Page masterPage) => masterPage.Transform.Inverse().Then(MasterPageTransform).Then(Transform);
+
+    /// <summary>The rectangles overlap (an item that only touches the master page's edge, from the other page of a facing master, is not on it).</summary>
+    private static bool Intersects(Rect a, Rect b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
 
     /// <summary>Left page of a facing-pages spread.</summary>
     public bool IsLeftPage => Transform.Tx < 0 && Document.FacingPages;

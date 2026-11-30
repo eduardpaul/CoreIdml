@@ -1,6 +1,9 @@
 # Master pages
 
-Status: **plan, not implemented.** Written against commit `691f87a`; the files it then marked **(wip)** were committed in `dc5bbf4` (1.1.0), so their line numbers may have moved. Overview, order, milestones and open questions: [README.md](README.md).
+Status: **implemented** (roadmap #3, branch `roadmap/3-masters`): DOM, spec, MCP tools, CLI, summary, validation and
+the renderer gaps. What was built, how it differs from this plan and what remains: [As implemented](#as-implemented).
+The plan below was written against commit `691f87a`; its line numbers are history. Overview, order, milestones and
+open questions: [README.md](README.md).
 
 
 ## IDML
@@ -15,8 +18,13 @@ Status: **plan, not implemented.** Written against commit `691f87a`; the files i
   - `AppliedMaster`: the master's id, or `n`;
   - `MasterPageTransform`;
   - `OverrideList`: the ids of the master items this page overrides.
-- **Overrides (memory):** the overriding copy sits on the document spread and links back to its master item. Check
-  the attribute name in phase 0.
+- **Overrides (measured in `01-doc-masters`):** the overriding copy is a plain item on the document spread (same
+  name, no `AllowOverrides`; `OverriddenPageItemProps` lists the properties changed, `""` when none). It has no
+  attribute linking back: the link is the page's `OverrideList`, a flat list of **pairs** (master item id, page item
+  id): p2 `"uf0 u3bd"`, p7 `"u30a u4e7 u33e u675"`. An override deleted on the page, or detached, leaves the pair
+  with `n` (p8 `"… u326 n"`, p9 `"… u33e n"`; the detached copy stays as a plain item), so the master item stays
+  hidden there. A master based on another overrides it the same way on its own pages (B-Master's pages:
+  `"uf0 u2ed"`, `"uf3 u30a"`, its primary text frames overriding A's).
 - **Hide Master Items** is `Spread@ShowMasterItems="false"`.
 - **Current page number** is `<Content><?ACE 18?></Content>`. Text variables are `<TextVariableInstance ...
   ResultText="12" AssociatedTextVariable="..."/>` (memory). FICHA's `designmap.xml` defines them (`LastPageNumberType`,
@@ -197,3 +205,73 @@ validation 1, docs 1. Import detection is another M; composition is another S.
 - Masters whose page size differs from the document's. InDesign scales them through `MasterPageTransform`; CoreIdml
   should keep the matrix and not write new values.
 - Whether InDesign accepts a one-page master in a facing document. It does in the UI; check that it imports.
+
+
+## As implemented
+
+Measured in doc-samples `01-doc-masters` (InDesign 20, 12 pages: [None], A, B based on A, the one-page C, an
+override moved and recoloured, deleted, detached, Hide Master Items, a primary text frame) and written the same way:
+MasterSpread `Name`/`NamePrefix`/`BaseName`, `ShowMasterItems`, `PageCount`, `PrimaryTextFrame="n"`, identity
+`ItemTransform`; facing master pages at x -612 and 0 (y -396 for Letter), a one-page master centred (-306), each page
+named after the prefix; a based-on master as `AppliedMaster` on the master's own pages; `OverrideList` pairs as above.
+A master and its pages built from a spec diff against InDesign's attribute by attribute (only `PrimaryTextFrame` and
+four page attributes no page of ours writes differ), and a spec rebuild of p1-p5 renders like the reference (the
+folio lacks "of 12": Last Page Number is not authorable).
+
+**DOM.** `IdmlDocument.AddMasterSpread(name, basedOn, pageCount)`, `FindMasterSpread`, `AddPage(master)`,
+`InsertPage(index, master)`, `AllPageItemsWithMasters`, `FindPageItem(s)(name, includeMasters)`.
+`MasterSpread.Prefix`/`BaseName` (renaming the pages), `BasedOn` (loops refused), `AppliedTo`, `Remove(replacement)`.
+`Page.AppliedMaster` (setter: id or `n`, identity `MasterPageTransform`, overrides dropped), `MasterPage`,
+`MasterToPage`, `MasterItems`, `OverrideMasterItem`. `Spread.ShowMasterItems`. `Matrix.Inverse`. Deleting an override
+writes `n` (as p8); deleting a master item drops its pairs; items cannot move between a master and a page.
+
+**Spec.** `masters` (`name`, `basedOn`, `margins`, `items`, `left`, `right`), `pages[].master`, run
+`marker: "pageNumber"`, with `SpecChecker`, `SpecSchema`, `document-spec.md` and the TypeScript types. Specs without
+`masters` produce byte-identical parts to the base commit.
+
+**MCP and CLI.** `idml_set_master` (master, `pageIndex`/`pages`, `showMasterItems`), `master` on `idml_add_page`.
+Master items through the item tools: `idml_edit_item` edits a master item for every page, or with `pageIndex`
+overrides it on that page and edits the copy; `idml_delete_item` with `pageIndex` hides it on one page; `idml_find`
+lists master items (`master`, `side`). `idml_create` reports masters and each page's master. CLI `set-master`,
+`add-page --master`, `delete-item --page`, `edit-item --page`.
+
+**Summary.** Section `masters` (`id`, `name`, `prefix`, `basedOn`, `usedBy`, `pages` with `side` and items), on by
+default, limited to the masters a page filter's pages show; `PageSummary.master` and `masterItemsHidden`.
+
+**Validation.** `master-cycle` (error), `missing-master` also for a master's based-on master (error),
+`master-override-missing` (warning: a pair whose master item is not on the page's masters, or whose copy is not on
+its spread). None fires on any of the 74 samples.
+
+**Renderer.** `ShowMasterItems="false"` honoured (p10, p11: 97.4% to 100%); the masters' own overrides hide the
+items of the masters they are based on; master items and page items stack by layer, as InDesign does (p2, p3: the
+master's A-Top on layer Top over the page's rectangle, 99.9% to 100%). Text variables already printed their
+`ResultText` (and running headers and the last page number are computed). `Page.MasterChain` gives the renderer and
+`Page.MasterItems` one choice of left/right master page.
+
+**Fixed on the way.** A page-number marker built from scratch was saved as `<Content>` on three lines: the writer
+indents an element holding only a processing instruction, and that white space is text, a paragraph break before the
+number (the folio went overset). It is now written on one line, as InDesign does.
+
+### Deviations from the plan
+
+- **The override format** is pairs (above), settled from the sample; `OverrideMasterItem` was cheap once known and is
+  done, and the tools use it (`pageIndex` on edit and delete) instead of a separate tool.
+- **`master-page-count` dropped.** A one-page master in a facing document is legitimate InDesign (C-Master in the
+  sample); a warning would fire on InDesign's own files.
+- **`left`/`right` on a one-page master is an error** (in the build checks), not a `SpecChecker` warning: the checker
+  sees only the JSON, and `idml_apply` specs have no page setup to tell.
+- **Prefix-less names in `idml_create`** take over the empty default A-Master (`"Body"` → `A-Body`), so one master
+  needs no `pages[].master`; a name with a taken prefix fills (and renames) that master.
+- **Layer stacking** of master items against page items was not in the plan; the sample showed it.
+- Text wrap of master items is unchanged: only the page's direct master wraps, also on Hide Master Items spreads (no
+  sample has a master wrap).
+
+### Not done
+
+- Primary text frames (`PrimaryTextFrame`, the primary frame overrides InDesign adds on new pages).
+- One-page masters, page counts and `MasterPageTransform` from the spec (the DOM takes a page count).
+- Text variables other than the page number in spec text (Last Page Number, running headers): drawn, not authorable.
+- PDF import master detection (optional, M) and `idml_merge`/`ImportPages` copying the source masters (optional,
+  S–M): imported pages still apply the target's first master.
+- `idml_duplicate_item` with `toMaster` (moving a page item onto a master).
+- Removing a page's overrides (InDesign's Remove All Local Overrides) and detaching master items.

@@ -66,6 +66,28 @@ public sealed partial class IdmlDocument
         }
         attached.ForEach(item => item.Element.Remove());
         Tags.Unbind([.. ids]);
+        ForgetOverrides(ids.ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Keeps every page's <c>OverrideList</c> true after items go: a removed master item's pairs are dropped (nothing
+    /// is left to override), and a removed override becomes <c>n</c>, so its master item stays hidden on that page, as
+    /// InDesign writes an override deleted on the page (01-doc-masters p8: <c>"… u326 n"</c>).
+    /// </summary>
+    private void ForgetOverrides(HashSet<string> removed)
+    {
+        foreach (var page in Spreads.Concat<Spread>(MasterSpreads).SelectMany(spread => spread.Element.Elements("Page")))
+        {
+            var list = page.Attribute("OverrideList")?.Value;
+            if (string.IsNullOrWhiteSpace(list) || !list.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(removed.Contains))
+            {
+                continue;
+            }
+            var pairs = Page.ParseOverrides(list)
+                .Where(pair => !removed.Contains(pair.Master))
+                .Select(pair => (pair.Master, pair.Override is { } copy && removed.Contains(copy) ? null : pair.Override));
+            page.SetAttributeValue("OverrideList", Page.FormatOverrides(pairs));
+        }
     }
 
     /// <summary>
@@ -82,6 +104,40 @@ public sealed partial class IdmlDocument
         }
         var sourcePage = item.Page;
         targetPage ??= sourcePage;
+        var copy = CopyItemElement(item);
+        var dx = offsetX;
+        var dy = offsetY;
+        if (targetPage is not null && sourcePage is not null)
+        {
+            var from = sourcePage.SpreadBounds;
+            var to = targetPage.SpreadBounds;
+            dx += to.X - from.X;
+            dy += to.Y - from.Y;
+        }
+        copy.SetAttributeValue("ItemTransform", Matrix.Parse(copy.Attribute("ItemTransform")?.Value).Then(Matrix.Translation(dx, dy)).ToString());
+        var spread = targetPage?.Spread ?? item.Spread;
+        if (spread is not MasterSpread)
+        {
+            // Only master items carry AllowOverrides (01-doc-masters: no document item does).
+            copy.Attribute("AllowOverrides")?.Remove();
+        }
+        if (spread.Element == item.Element.Parent)
+        {
+            item.Element.AddAfterSelf(copy);
+        }
+        else
+        {
+            spread.Element.Add(copy);
+        }
+        return PageItem.TryWrap(this, spread, copy)!;
+    }
+
+    /// <summary>
+    /// A detached copy of <paramref name="item"/>'s element with new ids, and a new story part for each text frame's
+    /// story (unthreaded, untagged). The caller places the element and sets its transform.
+    /// </summary>
+    internal XElement CopyItemElement(PageItem item)
+    {
         var copy = new XElement(item.Element);
         var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
         void MapIds(XElement element)
@@ -128,27 +184,7 @@ public sealed partial class IdmlDocument
             }
             AddStoryPart(story);
         }
-
-        var dx = offsetX;
-        var dy = offsetY;
-        if (targetPage is not null && sourcePage is not null)
-        {
-            var from = sourcePage.SpreadBounds;
-            var to = targetPage.SpreadBounds;
-            dx += to.X - from.X;
-            dy += to.Y - from.Y;
-        }
-        copy.SetAttributeValue("ItemTransform", Matrix.Parse(copy.Attribute("ItemTransform")?.Value).Then(Matrix.Translation(dx, dy)).ToString());
-        var spread = targetPage?.Spread ?? item.Spread;
-        if (spread.Element == item.Element.Parent)
-        {
-            item.Element.AddAfterSelf(copy);
-        }
-        else
-        {
-            spread.Element.Add(copy);
-        }
-        return PageItem.TryWrap(this, spread, copy)!;
+        return copy;
     }
 
     /// <summary>Moves a top-level page item by <paramref name="dx"/>/<paramref name="dy"/> points, onto another page when given (same position on it).</summary>
@@ -167,6 +203,11 @@ public sealed partial class IdmlDocument
             dy += to.Y - from.Y;
             if (targetPage.Spread.Element != item.Spread.Element)
             {
+                if ((targetPage.Spread is MasterSpread) != (item.Spread is MasterSpread))
+                {
+                    // Pages override master items by id: moving one off its master would leave their overrides dangling.
+                    throw new IdmlException($"Item {item.Id} cannot move between a master and a document page; duplicate it, or override the master item on the page.");
+                }
                 var element = item.Element;
                 element.Remove();
                 targetPage.Spread.Element.Add(element);

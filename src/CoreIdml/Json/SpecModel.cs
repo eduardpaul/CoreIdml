@@ -23,7 +23,39 @@ public sealed class DocumentSpec
 
     public List<StyleSpec>? CharacterStyles { get; set; }
 
+    /// <summary>
+    /// Master pages, built after the styles and before the pages: headers, rules and folios drawn once for every page
+    /// that applies them (<see cref="PageSpec.Master"/>).
+    /// </summary>
+    public List<MasterSpec>? Masters { get; set; }
+
     public List<PageSpec>? Pages { get; set; }
+}
+
+/// <summary>
+/// A master page (spread). It fills the document's master of the same name, or with the same prefix (renaming it);
+/// otherwise a new master is added. A name without a prefix gets the next free letter, and in a new document the
+/// first such master takes over the empty default A-Master, which every page applies.
+/// </summary>
+public sealed class MasterSpec
+{
+    /// <summary><c>Prefix-Name</c> ("B-Chapter"; a prefix is 1 to 4 characters), or a name alone ("Chapter").</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>A master declared before this one (or in the document) whose items show behind this one's.</summary>
+    public string? BasedOn { get; set; }
+
+    /// <summary>Margins of the master's pages, which pages applying it start from in InDesign.</summary>
+    public SpacingSpec? Margins { get; set; }
+
+    /// <summary>Items on every page of the master, both pages of a two-page (facing) master. Coordinates as on pages.</summary>
+    public List<ItemSpec>? Items { get; set; }
+
+    /// <summary>Items on the left page of a two-page master only (facing pages).</summary>
+    public List<ItemSpec>? Left { get; set; }
+
+    /// <summary>Items on the right page of a two-page master only.</summary>
+    public List<ItemSpec>? Right { get; set; }
 }
 
 public sealed class PageSetupSpec
@@ -432,6 +464,9 @@ public sealed class PageSpec
 
     public SpacingSpec? Margins { get; set; }
 
+    /// <summary>The master the page applies: a master's name or prefix, or "none". Default: the document's first master.</summary>
+    public string? Master { get; set; }
+
     public List<ItemSpec>? Items { get; set; }
 }
 
@@ -606,6 +641,12 @@ public sealed class RunSpec : TextFormatSpec
 
     /// <summary>Character style name.</summary>
     public string? Style { get; set; }
+
+    /// <summary>
+    /// A marker instead of text: "pageNumber", the current page number (InDesign's <c>&lt;?ACE 18?&gt;</c>), which
+    /// prints each page's own number when the frame is on a master.
+    /// </summary>
+    public string? Marker { get; set; }
 }
 
 /// <summary>Data for filling a template (see <see cref="TemplateData"/>).</summary>

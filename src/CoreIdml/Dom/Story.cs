@@ -172,7 +172,9 @@ public sealed class Paragraph : IdmlNode
     public Paragraph AddPageNumber(CharacterStyle? style = null, CharacterFormat? format = null)
     {
         var run = NewRun(style, format);
-        run.Add(new XElement("Content", new XProcessingInstruction("ACE", "18")));
+        // The empty text keeps the writer from indenting the marker onto lines of its own: that white space would be
+        // text, a paragraph break before the number. InDesign writes <Content><?ACE 18?></Content> on one line.
+        run.Add(new XElement("Content", new XText(string.Empty), new XProcessingInstruction("ACE", "18")));
         Element.Add(run);
         return this;
     }

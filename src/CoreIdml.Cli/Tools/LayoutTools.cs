@@ -7,7 +7,7 @@ namespace CoreIdml.Cli.Tools;
 /// <summary>Layout edits: items (move, resize, layer, delete, duplicate), pages (add, delete, move), styles, colours, tables.</summary>
 internal static class LayoutTools
 {
-    private const string ItemProperty = """ "itemId":{"type":"string","description":"From idml_summarize or idml_find"},"name":{"type":"string","description":"Name or script label, instead of itemId"}""";
+    private const string ItemProperty = """ "itemId":{"type":"string","description":"From idml_summarize or idml_find (master items too)"},"name":{"type":"string","description":"Name or script label, instead of itemId (pages first, then masters)"}""";
 
     public static IReadOnlyList<ToolDefinition> Definitions { get; } =
     [
@@ -15,10 +15,10 @@ internal static class LayoutTools
         {
             Name = "idml_edit_item",
             Title = "Edit an item",
-            Description = "Change a page item: geometry (x, y, width, height in pt, page coordinates; omitted ones keep their value), look, text wrap (wrap, wrapOffset, wrapSide, wrapInverse), page (same position), layer, name, visibility, lock. columns, columnGutter, inset, verticalAlign, autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin, ignoreWrap: text frames only. Only rectangles, ovals and text frames resize; other items only move. Returns the new bounds.",
+            Description = "Change a page item: geometry (x, y, width, height in pt, page coordinates; omitted ones keep their value), look, text wrap (wrap, wrapOffset, wrapSide, wrapInverse), page (same position), layer, name, visibility, lock. columns, columnGutter, inset, verticalAlign, autoSize, autoSizeFrom, autoSizeMinHeight, balanceColumns, firstBaseline, firstBaselineMin, ignoreWrap: text frames only. Only rectangles, ovals and text frames resize; other items only move. A master item changes on every page showing it (coordinates on its master page); with pageIndex it is overridden on that page only (InDesign's Override: a copy on the page, the master's item hidden there) and the edit applies to the copy. Returns the new bounds.",
             InputSchema = Schema.Edit(ItemProperty + "," +
                 """ "x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number","exclusiveMinimum":0},"height":{"type":"number","exclusiveMinimum":0},""" +
-                """ "pageIndex":{"type":"integer","minimum":0,"description":"Move to this page"},""" +
+                """ "pageIndex":{"type":"integer","minimum":0,"description":"Move to this page. For a master item: override it on this page and edit the override"},""" +
                 """ "layer":{"type":"string","description":"Move to this layer"},"createLayer":{"type":"boolean","description":"Create the layer if missing"},""" +
                 """ "newName":{"type":"string"},"visible":{"type":"boolean"},"locked":{"type":"boolean"},""" + LookProperties),
             OutputSchema = BoundsSchema,
@@ -28,9 +28,13 @@ internal static class LayoutTools
             {
                 var (document, args) = (edit.Document, edit.Args);
                 var item = RequireItem(document, args);
-                if (args.OptionalInt("pageIndex") is { } pageIndex && item.Page?.Id != RequirePage(document, pageIndex).Id)
+                if (args.OptionalInt("pageIndex") is { } pageIndex && item.Spread is MasterSpread)
                 {
-                    document.MovePageItem(item, 0, 0, RequirePage(document, pageIndex));
+                    item = Override(document, item, pageIndex);
+                }
+                else if (args.OptionalInt("pageIndex") is { } targetIndex && item.Page?.Id != RequirePage(document, targetIndex).Id)
+                {
+                    document.MovePageItem(item, 0, 0, RequirePage(document, targetIndex));
                     item = RequireItem(document, args);
                 }
                 // Only sizes the caller gives must be positive: a horizontal or vertical line is 0 high or wide, and
@@ -77,12 +81,22 @@ internal static class LayoutTools
         {
             Name = "idml_delete_item",
             Title = "Delete an item",
-            Description = "Remove a page item. A text frame's story goes too unless another frame shows it (threads rejoined); bound XML tags are unbound.",
-            InputSchema = Schema.Edit(ItemProperty),
+            Description = "Remove a page item. A text frame's story goes too unless another frame shows it (threads rejoined); bound XML tags are unbound. A master item goes from the master (every page); with pageIndex it is hidden on that page only.",
+            InputSchema = Schema.Edit(ItemProperty + "," + """ "pageIndex":{"type":"integer","minimum":0,"description":"Master items: remove from this page only"}"""),
             Access = ToolAccess.Edit,
             Apply = edit =>
             {
                 var item = RequireItem(edit.Document, edit.Args);
+                if (edit.Args.OptionalInt("pageIndex") is { } pageIndex)
+                {
+                    if (item.Spread is not MasterSpread)
+                    {
+                        throw ToolException.Invalid($"pageIndex is for master items; {item.Id} is a page item: delete it without pageIndex.");
+                    }
+                    // As InDesign writes an override deleted on the page: the master item stays hidden there (01-doc-masters p8).
+                    Override(edit.Document, item, pageIndex).Remove();
+                    return $$"""{"deleted":{{JsonText.String(item.Id)}},"pageIndex":{{pageIndex}}}""";
+                }
                 item.Remove();
                 return $$"""{"deleted":{{JsonText.String(item.Id)}}}""";
             },
@@ -108,15 +122,59 @@ internal static class LayoutTools
         {
             Name = "idml_add_page",
             Title = "Add a page",
-            Description = "Insert an empty page (first master) at 0-based position 'at'; default at the end. Later pages shift with their items.",
-            InputSchema = Schema.Edit(""" "at":{"type":"integer","minimum":0}"""),
+            Description = "Insert an empty page at 0-based position 'at' (default at the end), applying 'master' (name or prefix, or none; default the first master). Later pages shift with their items.",
+            InputSchema = Schema.Edit(""" "at":{"type":"integer","minimum":0},"master":{"type":"string","description":"e.g. B-Chapter or B; none for no master"}"""),
             OutputSchema = PageSchema,
             Access = ToolAccess.Edit,
             Apply = edit =>
             {
                 var at = edit.Args.OptionalInt("at") ?? edit.Document.Pages.Count;
-                var page = Checked(() => edit.Document.InsertPage(at));
+                var page = edit.Args.OptionalString("master") is { } masterName
+                    ? Checked(() => edit.Document.InsertPage(at, RequireMaster(edit.Document, masterName)))
+                    : Checked(() => edit.Document.InsertPage(at));
                 return PageResult(edit.Document, page.Index);
+            },
+        },
+        new()
+        {
+            Name = "idml_set_master",
+            Title = "Apply a master",
+            Description = "Apply a master (name or prefix; none for no master) to pages: their master items change, overrides of the old master stay as page items. showMasterItems: false hides master items on the pages' spreads (InDesign's Hide Master Items, per spread), true shows them. Create and fill masters with idml_apply's spec masters. Returns each page's master.",
+            InputSchema = Schema.Edit(
+                """ "master":{"type":"string","description":"Master name or prefix (e.g. B-Chapter, B), or none"},""" +
+                """ "pageIndex":{"type":"integer","minimum":0},"pages":{"type":"array","items":{"type":"integer","minimum":0},"description":"Several pages, instead of pageIndex"},""" +
+                """ "showMasterItems":{"type":"boolean","description":"Show or hide master items on the spreads of these pages"}"""),
+            OutputSchema = PageSchema,
+            Access = ToolAccess.Edit,
+            Idempotent = true,
+            Apply = edit =>
+            {
+                var (document, args) = (edit.Document, edit.Args);
+                List<int> indices = args.Has("pages") ? [.. args.Ints("pages")] : args.OptionalInt("pageIndex") is { } single ? [single] : [];
+                if (indices.Count == 0)
+                {
+                    throw ToolException.Invalid("Pass pageIndex or pages: the pages to change.");
+                }
+                var master = args.OptionalString("master");
+                var show = args.OptionalBool("showMasterItems");
+                if (master is null && show is null)
+                {
+                    throw ToolException.Invalid("Pass master (a name or prefix, or none) and/or showMasterItems.");
+                }
+                var pages = indices.Select(index => RequirePage(document, index)).ToList();
+                var target = master is null ? null : RequireMaster(document, master);
+                foreach (var page in pages)
+                {
+                    if (master is not null)
+                    {
+                        page.AppliedMaster = target;
+                    }
+                    if (show is { } visible)
+                    {
+                        page.Spread.ShowMasterItems = visible;
+                    }
+                }
+                return PageResult(document, null);
             },
         },
         new()
@@ -400,7 +458,7 @@ internal static class LayoutTools
             ? parsed
             : throw ToolException.Invalid($"Unknown {argument} '{value}'. Use {string.Join(", ", Enum.GetNames<TEnum>().Select(name => char.ToLowerInvariant(name[0]) + name[1..]))}.");
 
-    private const string BoundsSchema = """{"type":"object","properties":{"id":{"type":"string"},"type":{"type":"string"},"kind":{"type":"string"},"name":{"type":"string"},"pageIndex":{"type":"integer"},"pageName":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"layer":{"type":"string"}},"required":["id","kind","x","y","width","height"]}""";
+    private const string BoundsSchema = """{"type":"object","properties":{"id":{"type":"string"},"type":{"type":"string"},"kind":{"type":"string"},"name":{"type":"string"},"pageIndex":{"type":"integer"},"pageName":{"type":"string"},"master":{"type":"string","description":"A master item: its master"},"side":{"type":"string","enum":["left","right"]},"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},"layer":{"type":"string"}},"required":["id","kind","x","y","width","height"]}""";
 
     private const string PageSchema = """{"type":"object","properties":{"pageIndex":{"type":"integer"},"pageId":{"type":"string"},"pageCount":{"type":"integer"},"pages":{"type":"array","items":{"type":"object"}}},"required":["pageCount","pages"]}""";
 
@@ -458,17 +516,47 @@ internal static class LayoutTools
         id ??= args.OptionalString("itemId");
         if (id is not null)
         {
-            return document.AllPageItems.FirstOrDefault(item => item.Id == id)
-                ?? throw ToolException.NotFound($"No page item '{id}' on any spread (ids are listed by idml_summarize and idml_find).");
+            return document.AllPageItemsWithMasters.FirstOrDefault(item => item.Id == id)
+                ?? throw ToolException.NotFound($"No page item '{id}' on any spread or master (ids are listed by idml_summarize and idml_find).");
         }
         var name = args.OptionalString("name") ?? throw ToolException.Invalid("Pass itemId (or name) to choose the item.");
+        // Pages first: a page's override of a master item has the master item's name.
         var matches = document.FindPageItems(name).ToList();
+        if (matches.Count == 0)
+        {
+            matches = [.. document.MasterSpreads.SelectMany(master => master.AllPageItems).Where(item => item.Name == name || item.Label == name)];
+        }
         return matches.Count switch
         {
             0 => throw ToolException.NotFound($"No page item named or labelled '{name}'."),
             1 => matches[0],
             _ => throw ToolException.Invalid($"{matches.Count} items are named or labelled '{name}' ({string.Join(", ", matches.Select(item => item.Id))}); pass itemId."),
         };
+    }
+
+    /// <summary>A master by name or prefix; null for "none" (no master).</summary>
+    internal static MasterSpread? RequireMaster(IdmlDocument document, string name)
+    {
+        if (name.Trim().ToLowerInvariant() is "none" or "[none]")
+        {
+            return null;
+        }
+        return document.FindMasterSpread(name.Trim())
+            ?? throw ToolException.NotFound($"No master '{name}' (masters: {string.Join(", ", document.MasterSpreads.Select(master => master.Name))}; none applies no master). Create masters with idml_apply's spec masters.");
+    }
+
+    /// <summary>Overrides master item <paramref name="item"/> on page <paramref name="pageIndex"/>: the page's copy (made now, or the one it has).</summary>
+    private static PageItem Override(IdmlDocument document, PageItem item, int pageIndex)
+    {
+        var page = RequirePage(document, pageIndex);
+        try
+        {
+            return page.OverrideMasterItem(item);
+        }
+        catch (IdmlException exception)
+        {
+            throw ToolException.Invalid($"{exception.Message} (page {pageIndex} {(page.AppliedMaster is { } master ? $"applies {master.Name}" : "applies no master")}{(page.Spread.ShowMasterItems ? "" : " and hides master items")}).");
+        }
     }
 
     internal static Page RequirePage(IdmlDocument document, int index)
@@ -523,11 +611,26 @@ internal static class LayoutTools
     /// </summary>
     internal static void AddPage(JsonObject result, Page? page)
     {
-        if (page is not null)
+        if (page?.Spread is MasterSpread master)
+        {
+            result["master"] = master.Name;
+            if (MasterSide(page) is { } side)
+            {
+                result["side"] = side;
+            }
+        }
+        else if (page is not null)
         {
             result["pageIndex"] = page.Index;
             result["pageName"] = page.Name;
         }
+    }
+
+    /// <summary>"left" or "right" for a page of a two-page master; null for a one-page master.</summary>
+    internal static string? MasterSide(Page masterPage)
+    {
+        var pages = masterPage.Spread.Pages;
+        return pages.Count != 2 ? null : pages[0].Id == masterPage.Id ? "left" : "right";
     }
 
     internal static string Describe(PageItem item)
@@ -539,14 +642,17 @@ internal static class LayoutTools
             ["type"] = SpecType(item),
             ["kind"] = item.Kind,
             ["name"] = item.Name,
-            ["pageIndex"] = item.Page?.Index,
-            ["pageName"] = item.Page?.Name,
-            ["x"] = Math.Round(bounds.X, 3),
-            ["y"] = Math.Round(bounds.Y, 3),
-            ["width"] = Math.Round(bounds.Width, 3),
-            ["height"] = Math.Round(bounds.Height, 3),
-            ["layer"] = item.Document.Layers.All.FirstOrDefault(layer => layer.Id == item.LayerId)?.Name,
         };
+        AddPage(result, item.Page);
+        if (item.Page is null && item.Spread is MasterSpread master)
+        {
+            result["master"] = master.Name;
+        }
+        result["x"] = Math.Round(bounds.X, 3);
+        result["y"] = Math.Round(bounds.Y, 3);
+        result["width"] = Math.Round(bounds.Width, 3);
+        result["height"] = Math.Round(bounds.Height, 3);
+        result["layer"] = item.Document.Layers.All.FirstOrDefault(layer => layer.Id == item.LayerId)?.Name;
         foreach (var (key, value) in result.ToList())
         {
             if (value is null)
@@ -567,7 +673,19 @@ internal static class LayoutTools
             result["pageId"] = pages[index].Id;
         }
         result["pageCount"] = pages.Count;
-        result["pages"] = new JsonArray([.. pages.Select((page, i) => (JsonNode)new JsonObject { ["index"] = i, ["id"] = page.Id, ["name"] = page.Name })]);
+        result["pages"] = new JsonArray([.. pages.Select((page, i) =>
+        {
+            var entry = new JsonObject { ["index"] = i, ["id"] = page.Id, ["name"] = page.Name };
+            if (page.AppliedMaster is { } master)
+            {
+                entry["master"] = master.Name;
+            }
+            if (!page.Spread.ShowMasterItems)
+            {
+                entry["masterItemsHidden"] = true;
+            }
+            return (JsonNode)entry;
+        })]);
         return JsonText.Write(result);
     }
 }

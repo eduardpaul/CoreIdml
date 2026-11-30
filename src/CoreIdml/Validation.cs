@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
+using CoreIdml.Dom;
 using CoreIdml.Xml;
 
 namespace CoreIdml;
@@ -90,15 +91,7 @@ public static class IdmlValidator
             }
         }
 
-        var masters = document.MasterSpreads.Select(master => master.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var page in document.Pages)
-        {
-            var master = page.GetAttribute("AppliedMaster");
-            if (master is not null && master != IdmlNames.NoReference && !masters.Contains(master))
-            {
-                result.Issues.Add(new(IssueSeverity.Error, "missing-master", $"Page '{page.Name}' applies master '{master}', which does not exist."));
-            }
-        }
+        CheckMasters(document, result);
 
         CheckReferences(document, parts, result);
 
@@ -216,6 +209,87 @@ public static class IdmlValidator
                         result.Issues.Add(new(IssueSeverity.Error, "broken-thread",
                             $"Text frame '{frame.Attribute("Self")?.Value}' has {name}=\"{target}\", which does not exist.", path));
                     }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Masters: every page (and every master page, which names the master its master is based on) applies a master
+    /// that exists (<c>missing-master</c>); no master is based on itself through others (<c>master-cycle</c>: InDesign
+    /// refuses such a loop in the UI); and each <c>OverrideList</c> pair names an item of the page's masters and an
+    /// item on the page's spread, or <c>n</c> (<c>master-override-missing</c>; the pairs of 01-doc-masters all do).
+    /// A one-page master in a facing document is not reported: 01-doc-masters' C-Master is one.
+    /// </summary>
+    private static void CheckMasters(IdmlDocument document, ValidationResult result)
+    {
+        var masters = document.MasterSpreads;
+        var byId = new Dictionary<string, MasterSpread>(StringComparer.Ordinal);
+        foreach (var master in masters)
+        {
+            byId.TryAdd(master.Id, master);
+        }
+        string? Applied(Page page) => page.GetAttribute("AppliedMaster") is { } id && id != IdmlNames.NoReference && id.Length > 0 ? id : null;
+
+        foreach (var page in document.Pages)
+        {
+            if (Applied(page) is { } id && !byId.ContainsKey(id))
+            {
+                result.Issues.Add(new(IssueSeverity.Error, "missing-master", $"Page '{page.Name}' applies master '{id}', which does not exist."));
+            }
+        }
+        foreach (var master in masters)
+        {
+            foreach (var id in master.Pages.Select(Applied).OfType<string>().Distinct(StringComparer.Ordinal).Where(id => !byId.ContainsKey(id)))
+            {
+                result.Issues.Add(new(IssueSeverity.Error, "missing-master", $"Master '{master.Name}' is based on master '{id}', which does not exist.", master.PartPath));
+            }
+            // Follow the based-on masters (by their first page that names one) until the chain ends or comes back.
+            var path = new List<string> { master.Name };
+            var seen = new HashSet<string>(StringComparer.Ordinal) { master.Id };
+            for (var next = master.Pages.Select(Applied).FirstOrDefault(id => id is not null); next is not null && byId.TryGetValue(next, out var parent);)
+            {
+                path.Add(parent.Name);
+                if (parent.Id == master.Id)
+                {
+                    result.Issues.Add(new(IssueSeverity.Error, "master-cycle", $"Master '{master.Name}' is based on itself ({string.Join(" → ", path)}).", master.PartPath));
+                    break;
+                }
+                if (!seen.Add(parent.Id))
+                {
+                    break; // a loop further on, reported for the masters in it
+                }
+                next = parent.Pages.Select(Applied).FirstOrDefault(id => id is not null);
+            }
+        }
+
+        foreach (var page in document.Pages.Concat(masters.SelectMany(master => master.Pages)))
+        {
+            var overrides = page.MasterOverrides;
+            if (overrides.Count == 0)
+            {
+                continue;
+            }
+            var masterItems = new HashSet<string>(StringComparer.Ordinal);
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            for (var master = page.AppliedMaster; master is not null && visited.Add(master.Id); master = master.BasedOn)
+            {
+                masterItems.UnionWith(master.AllPageItems.Select(item => item.Id));
+            }
+            var spreadItems = page.Spread.AllPageItems.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var where = page.Spread is MasterSpread own ? $"Master '{own.Name}' page" : $"Page '{page.Name}'";
+            foreach (var (masterId, copyId) in overrides)
+            {
+                if (!masterItems.Contains(masterId))
+                {
+                    result.Issues.Add(new(IssueSeverity.Warning, "master-override-missing",
+                        $"{where} overrides '{masterId}', which is not an item of its master{(page.AppliedMaster is { } applied ? $" ({applied.Name}) or the masters it is based on" : " (it applies none)")}; InDesign ignores the override.",
+                        page.Spread.PartPath));
+                }
+                else if (copyId is not null && !spreadItems.Contains(copyId))
+                {
+                    result.Issues.Add(new(IssueSeverity.Warning, "master-override-missing",
+                        $"{where} overrides '{masterId}' with '{copyId}', which is not on its spread.", page.Spread.PartPath));
                 }
             }
         }

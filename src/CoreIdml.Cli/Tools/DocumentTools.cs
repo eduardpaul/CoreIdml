@@ -13,12 +13,12 @@ internal static class DocumentTools
         {
             Name = "idml_summarize",
             Title = "Summarize document",
-            Description = "Summary of an .idml: pages with frames (position in pt, name, tag, text, likely overset), stories (word and run counts; runs with includeRuns), image links with ids, styles, swatches, layers, tags, fonts; when the document has them, conditional text conditions (visible or hidden now) and condition sets, hyperlinks and cross-references (source: text, crossReference or pageItem; destination: url, page name or anchor) and bookmarks (a tree of titles).",
+            Description = "Summary of an .idml: pages with frames (position in pt, name, tag, text, likely overset), stories (word and run counts; runs with includeRuns), image links with ids, styles, swatches, layers, tags, fonts, masters (based-on master, pages using it, items per master page; each page names its master); when the document has them, conditional text conditions (visible or hidden now) and condition sets, hyperlinks and cross-references (source: text, crossReference or pageItem; destination: url, page name or anchor) and bookmarks (a tree of titles).",
             InputSchema = Schema.Read(
                 """ "includeRuns":{"type":"boolean","description":"Indexed content runs (for idml_set_text)"},""" +
                 """ "maxTextLength":{"type":"integer","description":"Characters per frame/story; 0 none, -1 all; default 200"},""" +
                 """ "pages":{"type":"array","items":{"type":"integer","minimum":0},"description":"Only these pages, with their stories and links (no pasteboard items)"},""" +
-                """ "sections":{"type":"array","items":{"type":"string","enum":["pages","offPage","stories","links","resources","conditions","hyperlinks"]},"description":"Default all. links: placed images; hyperlinks: hyperlinks, cross-references and bookmarks"}"""),
+                """ "sections":{"type":"array","items":{"type":"string","enum":["pages","offPage","stories","links","resources","conditions","hyperlinks","masters"]},"description":"Default all. links: placed images; hyperlinks: hyperlinks, cross-references and bookmarks; masters: master pages and their items (with pages, those the pages show)"}"""),
             Access = ToolAccess.Read,
             Idempotent = true,
             Run = args => new(WithDocument(args, document => IdmlJson.SummarizeToJson(document, new SummaryOptions
@@ -71,7 +71,7 @@ internal static class DocumentTools
         {
             Name = "idml_find",
             Title = "Find frames and stories",
-            Description = "Find page items by name, script label, XML tag or kind, and stories by text: case-insensitive substrings, all criteria given must match. Returns items (id, kind, name, label, tag, page, bounds, storyId) and stories (id, frames, pages, matching runs with index).",
+            Description = "Find page items by name, script label, XML tag or kind, and stories by text: case-insensitive substrings, all criteria given must match. Returns items (id, kind, name, label, tag, page, bounds, storyId; master items: master and side instead of page) and stories (id, frames, pages or master, matching runs with index).",
             InputSchema = Schema.Read(
                 """ "text":{"type":"string","description":"In stories"},"name":{"type":"string"},"label":{"type":"string"},"tag":{"type":"string"},""" +
                 """ "kind":{"type":"string","description":"TextFrame, Rectangle, Oval, Polygon, GraphicLine, Group, ..."},""" +

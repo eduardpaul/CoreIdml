@@ -454,13 +454,46 @@ internal sealed partial class IdmlRenderer : IDisposable
         content.Transform(new CoreIdml.Matrix(1, 0, 0, -1, 0, pageRect.Height));
         content.Transform(CoreIdml.Matrix.Translation(-pageRect.X, -pageRect.Y));
 
-        if (options.IncludeMasterItems && page.AppliedMaster is { } master)
+        // Master items and the page's items stack by layer: on each layer (bottom first, in designmap order) the master's
+        // items go under the page's, but a master item on a higher layer covers page items on lower ones (01-doc-masters
+        // p2: the master's magenta A-Top, on layer Top, over the page's yellow rectangle on Content; A-Content under it).
+        // Hide Master Items is a switch of the spread (p10 and p11: no master item in the reference).
+        var layers = LayerRanks();
+        var drawn = new List<(int Layer, int Order, PageItem Item, MasterSpread? Master, CoreIdml.Matrix? ToPage)>();
+        if (options.IncludeMasterItems && page.Spread.ShowMasterItems)
         {
-            DrawMaster(page, master, content, bleed, depth: 0);
+            var (chain, hidden) = page.MasterChain();
+            foreach (var (master, masterPage) in chain)
+            {
+                var masterArea = Outset(masterPage.SpreadBounds, bleed);
+                // Master spread → master page space → MasterPageTransform (page space, i.e. GeometricBounds coordinates) → page → spread.
+                var toPage = Invert(masterPage.Transform).Then(page.MasterPageTransform).Then(page.Transform);
+                foreach (var item in master.PageItems)
+                {
+                    if (!hidden.Contains(item.Id) && Intersects(item.SpreadBounds, masterArea))
+                    {
+                        drawn.Add((LayerRank(layers, item), drawn.Count, item, master, toPage));
+                    }
+                }
+            }
         }
         foreach (var item in page.Spread.PageItems)
         {
             if (Intersects(item.SpreadBounds, pageRect))
+            {
+                drawn.Add((LayerRank(layers, item), drawn.Count, item, null, null));
+            }
+        }
+        foreach (var (_, _, item, master, toPage) in drawn.OrderBy(entry => entry.Layer).ThenBy(entry => entry.Order))
+        {
+            if (toPage is { } transform)
+            {
+                content.Save();
+                content.Transform(transform);
+                DrawItem(item, content, page.Name, master);
+                content.Restore();
+            }
+            else
             {
                 DrawItem(item, content, page.Name, null);
             }
@@ -482,38 +515,20 @@ internal sealed partial class IdmlRenderer : IDisposable
         return new Spacing(Offset("DocumentBleedTopOffset"), page.IsLeftPage ? inside : outside, Offset("DocumentBleedBottomOffset"), page.IsLeftPage ? outside : inside);
     }
 
-    private void DrawMaster(Page page, MasterSpread master, ContentBuilder content, Spacing bleed, int depth)
+    /// <summary>Each layer's place in the stack, bottom first (designmap order: 01-doc-layers lists Back, Middle, Front).</summary>
+    private Dictionary<string, int> LayerRanks()
     {
-        var masterPages = master.Pages;
-        if (masterPages.Count == 0 || depth > 4)
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var layer in document.Layers.All)
         {
-            return;
+            ranks.TryAdd(layer.Id, ranks.Count);
         }
-        // Facing pages: left pages use the master's left page, right pages its right page.
-        var masterPage = masterPages.Count > 1 && !page.IsLeftPage ? masterPages[^1] : masterPages[0];
-        if (masterPages.Count > 1 && page.IsLeftPage)
-        {
-            masterPage = masterPages[0];
-        }
-        // A master based on another master paints the parent's items first.
-        if (masterPage.AppliedMaster is { } parent && parent.Id != master.Id)
-        {
-            DrawMaster(page, parent, content, bleed, depth + 1);
-        }
-        var masterArea = Outset(masterPage.SpreadBounds, bleed);
-        var overridden = (page.GetAttribute("OverrideList") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-        content.Save();
-        // Master spread → master page space → MasterPageTransform (page space, i.e. GeometricBounds coordinates) → page → spread.
-        content.Transform(Invert(masterPage.Transform).Then(page.MasterPageTransform).Then(page.Transform));
-        foreach (var item in master.PageItems)
-        {
-            if (!overridden.Contains(item.Id) && Intersects(item.SpreadBounds, masterArea))
-            {
-                DrawItem(item, content, page.Name, master);
-            }
-        }
-        content.Restore();
+        return ranks;
     }
+
+    /// <summary>An item without a known layer stays where its order puts it, under every layer.</summary>
+    private static int LayerRank(Dictionary<string, int> ranks, PageItem item) =>
+        item.LayerId is { } layer && ranks.TryGetValue(layer, out var rank) ? rank : -1;
 
     private static bool Intersects(Rect a, Rect b) =>
         a.Left <= b.Right && a.Right >= b.Left && a.Top <= b.Bottom && a.Bottom >= b.Top;
@@ -1100,7 +1115,7 @@ internal sealed partial class IdmlRenderer : IDisposable
             {
                 spreads.Add(page.Spread);
             }
-            var master = options.IncludeMasterItems ? page.AppliedMaster : null;
+            var master = options.IncludeMasterItems && page.Spread.ShowMasterItems ? page.AppliedMaster : null;
             while (master is not null && !spreads.Exists(spread => spread.Element == master.Element))
             {
                 spreads.Add(master);
