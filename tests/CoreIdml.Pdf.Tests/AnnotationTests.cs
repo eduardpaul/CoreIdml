@@ -143,45 +143,52 @@ public sealed class AnnotationTests
     }
 
     [Fact]
-    public void Arrowheads_are_drawn_beyond_the_line_ends()
+    public void Arrowheads_put_their_tip_on_the_line_end_at_InDesigns_size()
     {
         using var document = IdmlJson.CreateDocument("""
         { "colors": [ { "name": "Red", "hex": "#FF0000" } ], "pages": [ { "items": [
           { "type": "line", "x": 100, "y": 100, "x2": 200, "y2": 100, "stroke": "Red", "strokeWeight": 2, "endArrow": "triangle", "strokeDash": [3, 3] },
           { "type": "line", "x": 300, "y": 300, "x2": 300, "y2": 200, "stroke": "Red", "strokeWeight": 2, "startArrow": "circleSolid", "endArrow": "simple" },
-          { "type": "line", "x": 100, "y": 300, "x2": 200, "y2": 300, "stroke": "Red", "strokeWeight": 2 }
+          { "type": "line", "x": 100, "y": 300, "x2": 200, "y2": 300, "stroke": "Red", "strokeWeight": 2 },
+          { "type": "line", "x": 100, "y": 400, "x2": 400, "y2": 400, "stroke": "Red", "strokeWeight": 8, "endArrow": "triangle" }
         ] } ] }
         """);
 
         var page = Rasterizer.Render(TestSupport.Export(document), 0, 72);
-        // The triangle, 10 pt long and 8 pt wide at 2 pt, its tip 9 pt beyond the end, solid on a dashed line.
-        Assert.True(IsInk(Pixel(page, 205, 100)), "the triangle beyond the end");
-        Assert.True(IsInk(Pixel(page, 200, 102)) && IsInk(Pixel(page, 200, 97)), "the triangle is wider than the line");
-        Assert.False(IsInk(Pixel(page, 211, 100)), "the tip ends 9 pt beyond");
-        Assert.False(IsInk(Pixel(page, 190, 103)), "the line itself stays 2 pt wide");
-        // Upwards: a filled circle on the start (300, 300) and an open V on the end (300, 200).
-        Assert.True(IsInk(Pixel(page, 297, 300)) && IsInk(Pixel(page, 303, 300)) && IsInk(Pixel(page, 300, 303)), "the circle round the start");
-        Assert.True(IsInk(Pixel(page, 296, 206)) && IsInk(Pixel(page, 304, 206)), "the arms of the V");
-        Assert.False(IsInk(Pixel(page, 300, 196)), "nothing far beyond the V's tip");
+        // As InDesign draws it (02-item-arrowheads): at 2 pt the triangle is 10.72 pt long and 7.8 wide, its tip on
+        // the end, solid on a dashed line.
+        Assert.True(IsInk(Pixel(page, 195, 100)), "the triangle before the end");
+        Assert.True(IsInk(Pixel(page, 191, 102)) && IsInk(Pixel(page, 191, 97)), "the triangle is wider than the line");
+        Assert.False(IsInk(Pixel(page, 201, 100)), "nothing beyond the end");
+        Assert.False(IsInk(Pixel(page, 180, 103)), "the line itself stays 2 pt wide");
+        // Upwards: a filled circle 8 pt across inside the start (300, 300), an open V with its tip on the end (300, 200).
+        Assert.True(IsInk(Pixel(page, 297, 296)) && IsInk(Pixel(page, 302, 296)), "the circle inside the start");
+        Assert.False(IsInk(Pixel(page, 300, 302)), "nothing beyond the start");
+        Assert.True(IsInk(Pixel(page, 297, 210)) && IsInk(Pixel(page, 302, 210)), "the arms of the V");
+        Assert.False(IsInk(Pixel(page, 300, 198)), "nothing beyond the V's tip");
         // No arrowheads: the line ends at its end.
         Assert.False(IsInk(Pixel(page, 203, 300)));
+        // At 8 pt the triangle is 26.94 pt long and 19.6 wide, not four times the 2 pt one.
+        Assert.True(IsInk(Pixel(page, 375, 408)) && IsInk(Pixel(page, 375, 391)), "the 8 pt triangle's width");
+        Assert.False(IsInk(Pixel(page, 375, 410)), "no wider than InDesign's");
+        Assert.False(IsInk(Pixel(page, 401, 400)), "the 8 pt tip on the end");
     }
 
     [Fact]
-    public void Inside_aligned_arrowheads_put_their_tip_on_the_end()
+    public void Outside_path_arrowheads_extend_beyond_the_end()
     {
         using var document = IdmlJson.CreateDocument("""
         { "colors": [ { "name": "Red", "hex": "#FF0000" } ], "pages": [ { "items": [
           { "type": "line", "name": "arrow", "x": 100, "y": 100, "x2": 200, "y2": 100, "stroke": "Red", "strokeWeight": 2, "endArrow": "triangle" } ] } ] }
         """);
-        document.FindPageItem("arrow")!.SetAttribute("ArrowHeadAlignment", "InsideArrowHeadAlignment");
+        document.FindPageItem("arrow")!.SetAttribute("ArrowHeadAlignment", "OutsidePath");
         document.FindPageItem("arrow")!.SetAttribute("RightArrowHeadScale", "200");
 
         var page = Rasterizer.Render(TestSupport.Export(document), 0, 72);
-        Assert.False(IsInk(Pixel(page, 202, 100)), "nothing beyond the end");
-        // Twice the size: 16 pt wide, 20 pt long, its base at 180.
-        Assert.True(IsInk(Pixel(page, 183, 105)) && IsInk(Pixel(page, 183, 94)), "the doubled triangle's wide base");
-        Assert.True(IsInk(Pixel(page, 197, 100)), "the tip near the end");
+        // Twice the size (as a 4 pt line's): 16.77 pt long and 12.2 wide, moved out by 9.85 pt, its tip at 209.85.
+        Assert.True(IsInk(Pixel(page, 207, 100)), "the head beyond the end");
+        Assert.False(IsInk(Pixel(page, 211, 100)), "the tip 9.85 pt beyond");
+        Assert.True(IsInk(Pixel(page, 194, 104)) && IsInk(Pixel(page, 194, 95)), "the doubled triangle's wide base");
     }
 
     private static StoryLayout Layout(IdmlDocument document, string frameName) =>

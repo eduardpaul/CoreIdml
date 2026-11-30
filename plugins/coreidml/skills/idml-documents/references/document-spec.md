@@ -247,8 +247,9 @@ By `type`:
 - **`line`**: from `x`, `y` to `x2`, `y2` (default `x + width`, `y + height`). Black 1 pt unless `stroke`,
   `strokeWeight` say otherwise. `startArrow` (at `x`, `y`) and `endArrow` (at `x2`, `y2`) put InDesign's
   arrowheads on its ends: `none`, `simple`, `simpleWide` (open V), `triangle`, `triangleWide`, `barbed`, `curved`
-  (filled), `circle`, `square` (hollow), `circleSolid`, `squareSolid` or `bar`. Their size follows `strokeWeight` (a
-  triangle is about 5 weights long and 4 wide), and they extend beyond the end of the line.
+  (filled), `circle`, `square` (hollow), `circleSolid`, `squareSolid` or `bar`. As in InDesign, the tip is on the end
+  point (put `x2`, `y2` where the arrow should point) and the line stops inside the head. Their size grows with
+  `strokeWeight`: a triangle is 10.7 pt long and 7.8 wide on a 2 pt line, 27 by 19.6 on an 8 pt line.
 - **`image`**: `path` is the **absolute** path of a JPEG or PNG, linked (not embedded). `fit`: `fill` (default,
   crops), `fit` (whole image), `stretch`, `center` or `original`.
 - **`table`**: a text frame holding a table.
