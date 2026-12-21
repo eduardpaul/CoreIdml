@@ -140,6 +140,18 @@ public sealed class SpacingSpec
     public double? Left { get; set; }
 }
 
+/// <summary>Part of an image, as fractions (0..1) of it once upright and turned by <c>imageRotation</c>.</summary>
+public sealed class CropSpec
+{
+    public double X { get; set; }
+
+    public double Y { get; set; }
+
+    public double Width { get; set; } = 1;
+
+    public double Height { get; set; } = 1;
+}
+
 public sealed class ColorSpec
 {
     public string Name { get; set; } = string.Empty;
@@ -651,6 +663,18 @@ public sealed class ItemSpec
 
     /// <summary>fill (default), fit, stretch, center, original.</summary>
     public string? Fit { get; set; }
+
+    /// <summary>
+    /// The image's turn inside its frame, in degrees counter-clockwise: 0, 90, 180 or 270. Unlike <see cref="Rotation"/>,
+    /// the frame stays as it is.
+    /// </summary>
+    public double? ImageRotation { get; set; }
+
+    /// <summary>
+    /// The part of the image the frame shows, the rest staying placed and hidden (re-croppable in InDesign); the fit
+    /// applies to that part, and a frame larger than it shrinks to it.
+    /// </summary>
+    public CropSpec? Crop { get; set; }
 
     // ---- table ----
 

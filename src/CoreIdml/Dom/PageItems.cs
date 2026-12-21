@@ -211,6 +211,70 @@ public enum ImageFit
     Original,
 }
 
+/// <summary>
+/// How an image is turned inside its frame and which part of it the frame shows, as InDesign records content rotated
+/// and cropped with the Direct Selection tool: the whole image stays placed and linked, and the frame masks the rest,
+/// so it can still be re-cropped or turned back in InDesign. The fit then applies to the part shown.
+/// </summary>
+/// <param name="Rotation">The image's turn inside the frame, in degrees counter-clockwise: a multiple of 90.</param>
+/// <param name="Area">
+/// The part shown, as fractions (0..1) of the image once upright (its EXIF orientation applied) and turned: left, top,
+/// width and height. <c>null</c> shows all of it.
+/// </param>
+public readonly record struct ImageCrop(double Rotation = 0, Rect? Area = null)
+{
+    /// <summary>Quarter turns counter-clockwise, 0 to 3; throws when <see cref="Rotation"/> is not a multiple of 90.</summary>
+    internal int QuarterTurns
+    {
+        get
+        {
+            var turns = Rotation / 90;
+            if (!double.IsFinite(turns) || Math.Abs(turns - Math.Round(turns)) > 1e-9)
+            {
+                throw new IdmlException(string.Create(CultureInfo.InvariantCulture,
+                    $"An image turns inside its frame in quarter turns (0, 90, 180, 270), not {Rotation}."));
+            }
+            return (int)(((Math.Round(turns) % 4) + 4) % 4);
+        }
+    }
+
+    /// <summary>Whether it turns or crops anything.</summary>
+    internal bool IsNone => QuarterTurns == 0 && Area is null;
+
+    /// <summary>Throws when it is not a quarter turn or the area is not within the image.</summary>
+    internal void Check() => Apply(1, 1);
+
+    /// <summary>
+    /// Maps an upright image of <paramref name="width"/> × <paramref name="height"/> onto the part shown, its top-left
+    /// corner at 0,0, and gives that part's size.
+    /// </summary>
+    internal (Matrix Transform, double Width, double Height) Apply(double width, double height)
+    {
+        // Turned about the origin, then moved back so the turned image starts at 0,0 (y grows downwards).
+        var (turn, turnedWidth, turnedHeight) = QuarterTurns switch
+        {
+            1 => (new Matrix(0, -1, 1, 0, 0, width), height, width),
+            2 => (new Matrix(-1, 0, 0, -1, width, height), width, height),
+            3 => (new Matrix(0, 1, -1, 0, height, 0), height, width),
+            _ => (Matrix.Identity, width, height),
+        };
+        if (Area is not { } area)
+        {
+            return (turn, turnedWidth, turnedHeight);
+        }
+        if (!double.IsFinite(area.X) || !double.IsFinite(area.Y) || !(area.Width > 0) || !(area.Height > 0)
+            || area.X < -1e-6 || area.Y < -1e-6 || area.Right > 1 + 1e-6 || area.Bottom > 1 + 1e-6)
+        {
+            throw new IdmlException(string.Create(CultureInfo.InvariantCulture,
+                $"An image crop is fractions of the image (0..1) with a width and height above 0, not x {area.X}, y {area.Y}, width {area.Width}, height {area.Height}."));
+        }
+        return (
+            turn.Then(Matrix.Translation(-area.X * turnedWidth, -area.Y * turnedHeight)),
+            area.Width * turnedWidth,
+            area.Height * turnedHeight);
+    }
+}
+
 /// <summary>Anything placed on a spread: frames, shapes, lines, groups.</summary>
 public abstract class PageItem : IdmlNode
 {
@@ -970,25 +1034,35 @@ public sealed class GraphicFrame : PageItem
     public string? LinkUri => Graphic?.Element("Link")?.Attribute("LinkResourceURI")?.Value;
 
     /// <summary>Places an image, replacing any current content, and positions it with <paramref name="fit"/>.</summary>
-    public void PlaceImage(ImageSource image, ImageFit fit = ImageFit.Fill)
+    public void PlaceImage(ImageSource image, ImageFit fit = ImageFit.Fill) => PlaceImage(image, fit, default);
+
+    /// <summary>
+    /// Places an image, replacing any current content, turned and cropped by <paramref name="crop"/>: the part shown is
+    /// positioned with <paramref name="fit"/>, and the rest of the image stays placed outside it, hidden by the frame.
+    /// The frame keeps its size, so where it is larger than the part shown (<see cref="ImageFit.Fit"/>), the image
+    /// around that part shows too; <see cref="Page.AddImage(Rect, ImageSource, ImageFit, ImageCrop, string?)"/> sizes a
+    /// new frame to it.
+    /// </summary>
+    public void PlaceImage(ImageSource image, ImageFit fit, ImageCrop crop)
     {
         ArgumentNullException.ThrowIfNull(image);
+        // Before anything changes: a wrong turn or crop leaves the frame as it was.
+        var placement = Placement(InnerBounds, image, fit, crop);
         // Keep the previous graphic's and link's ids: XML tags bind to the graphic (XMLContent), and callers may hold a
         // link id from a summary; both must keep working after the image is replaced.
         var previousId = Graphic?.Attribute("Self")?.Value;
         var previousLinkId = Graphic?.Element("Link")?.Attribute("Self")?.Value;
         Graphic?.Remove();
 
-        var frame = InnerBounds;
-        var fitted = ComputePlacement(frame, image.UprightWidthPoints, image.UprightHeightPoints, fit);
-        var placement = image.OrientationTransform.Then(fitted);
-
         var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         var graphic = new XElement("Image",
             new XAttribute("Self", previousId ?? Document.NewId()),
             new XAttribute("Space", image.Space),
             new XAttribute("ActualPpi", IdmlXml.FormatList(image.DpiX, image.DpiY)),
-            new XAttribute("EffectivePpi", IdmlXml.FormatList(Math.Round(image.DpiX / fitted.A), Math.Round(image.DpiY / fitted.D))),
+            // The scale along each of the image's own axes, however it is turned.
+            new XAttribute("EffectivePpi", IdmlXml.FormatList(
+                Math.Round(image.DpiX / Math.Sqrt((placement.A * placement.A) + (placement.B * placement.B))),
+                Math.Round(image.DpiY / Math.Sqrt((placement.C * placement.C) + (placement.D * placement.D))))),
             new XAttribute("ImageRenderingIntent", "UseColorSettings"),
             new XAttribute("LocalDisplaySetting", "Default"),
             new XAttribute("ImageTypeName", image.Format.TypeName),
@@ -1027,7 +1101,7 @@ public sealed class GraphicFrame : PageItem
     }
 
     /// <summary>
-    /// Places a local file, replacing any content: a JPEG, PNG, TIFF or PSD as an image (<see cref="PlaceImage"/>), a
+    /// Places a local file, replacing any content: a JPEG, PNG, TIFF or PSD as an image (<see cref="PlaceImage(ImageSource, ImageFit)"/>), a
     /// PDF or a PDF-compatible Illustrator file (it starts with <c>%PDF</c>) as its first page (<see cref="PlacePdf"/>).
     /// InDesign records an <c>.ai</c> as a placed PDF; 05-image-formats p5 crops it to its media box
     /// (<c>PDFCrop="CropMedia"</c>), other PDFs to their visible content.
@@ -1123,6 +1197,35 @@ public sealed class GraphicFrame : PageItem
         {
             Document.Tags.Rebind(graphicId, Id);
         }
+    }
+
+    /// <summary>
+    /// The transform from the stored image to <paramref name="frame"/>'s coordinates: upright (EXIF orientation), turned
+    /// and cropped by <paramref name="crop"/>, and the part shown fitted to the frame.
+    /// </summary>
+    internal static Matrix Placement(Rect frame, ImageSource image, ImageFit fit, ImageCrop crop)
+    {
+        if (crop.IsNone)
+        {
+            return image.OrientationTransform.Then(ComputePlacement(frame, image.UprightWidthPoints, image.UprightHeightPoints, fit));
+        }
+        var (shown, width, height) = crop.Apply(image.UprightWidthPoints, image.UprightHeightPoints);
+        return image.OrientationTransform.Then(shown).Then(ComputePlacement(frame, width, height, fit));
+    }
+
+    /// <summary>
+    /// The part of <paramref name="frame"/> the image covers once turned, cropped and fitted: the whole frame unless the
+    /// part shown is smaller than it (fitted, or at its actual size).
+    /// </summary>
+    internal static Rect CoveredBounds(Rect frame, ImageSource image, ImageFit fit, ImageCrop crop)
+    {
+        var (_, width, height) = crop.Apply(image.UprightWidthPoints, image.UprightHeightPoints);
+        var fitted = ComputePlacement(frame, width, height, fit);
+        var left = Math.Max(frame.Left, fitted.Tx);
+        var top = Math.Max(frame.Top, fitted.Ty);
+        var right = Math.Min(frame.Right, fitted.Tx + (width * fitted.A));
+        var bottom = Math.Min(frame.Bottom, fitted.Ty + (height * fitted.D));
+        return right > left && bottom > top ? Rect.FromEdges(left, top, right, bottom) : frame;
     }
 
     internal static Matrix ComputePlacement(Rect frame, double imageWidth, double imageHeight, ImageFit fit)

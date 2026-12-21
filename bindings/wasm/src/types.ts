@@ -396,8 +396,15 @@ export interface ItemSpec {
   opticalMargin?: number;
   /** Image of an image item: a JPEG, PNG, TIFF or PSD in the in-memory file system, e.g. `/links/photo.jpg`. */
   path?: string;
-  /** Image fit: `fill`, `fit`, `stretch`, `center` or `original`. */
+  /** Image fit: `fill`, `fit`, `stretch`, `center` or `original`; with `crop`, of the part shown. */
   fit?: string;
+  /** The image's turn inside its frame, degrees counter-clockwise: 0, 90, 180 or 270 (the frame stays). */
+  imageRotation?: number;
+  /**
+   * The part of the image the frame shows, fractions (0..1) of the image upright and turned. The rest stays placed and
+   * hidden, re-croppable in InDesign; a frame larger than the part shown shrinks to it.
+   */
+  crop?: { x?: number; y?: number; width?: number; height?: number };
   /** Table cells, row by row. */
   rows?: string[][];
   columnWidths?: number[];

@@ -184,6 +184,8 @@ internal static class SpecSchema
           "opticalMargin":{"type":"number","minimum":0,"description":"text: Optical Margin Alignment of the story, the size in pt (use the type's size; punctuation hangs past the frame's edges); 0 off"},
           "path":{"type":"string","description":"image: absolute JPEG/PNG/TIFF/PSD path, or PDF/.ai (first page placed) (linked)"},
           "fit":{"type":"string","enum":["fill","fit","stretch","center","original"],"description":"image: default fill (crops)"},
+          "imageRotation":{"type":"number","description":"image: turns the image inside its frame, degrees counter-clockwise, a multiple of 90; the frame stays"},
+          "crop":{"type":"object","description":"image: the part shown, fractions (0..1) of the image upright and turned; the rest stays placed, hidden (re-croppable in InDesign); fit applies to the part; a larger frame shrinks to it","properties":{"x":{"type":"number","minimum":0,"maximum":1},"y":{"type":"number","minimum":0,"maximum":1},"width":{"type":"number","exclusiveMinimum":0,"maximum":1},"height":{"type":"number","exclusiveMinimum":0,"maximum":1}}},
           "rows":{"type":"array","items":{"type":"array","items":{"type":"string"}},"description":"table: cell texts"},
           "columnWidths":{"type":"array","items":{"type":"number"},"description":"table"},
           "headerRows":{"type":"integer","minimum":0,"description":"table"},"rowHeight":{"type":"number","description":"table: default 18 pt"},

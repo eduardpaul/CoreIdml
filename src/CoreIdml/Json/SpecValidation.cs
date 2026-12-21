@@ -288,6 +288,15 @@ public static partial class IdmlJson
                         {
                             Choice<ImageFit>(item.Fit, "fit", path);
                         }
+                        try
+                        {
+                            var crop = new ImageCrop(item.ImageRotation ?? 0, item.Crop is { } area ? new Rect(area.X, area.Y, area.Width, area.Height) : null);
+                            _ = crop.Apply(1, 1);
+                        }
+                        catch (IdmlException exception)
+                        {
+                            Add(path, exception.Message);
+                        }
                         break;
                     case "table":
                         ParagraphStyle(item.CellStyle, path);

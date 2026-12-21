@@ -400,6 +400,40 @@ public sealed class Page : IdmlNode
         return frame;
     }
 
+    /// <summary>
+    /// Adds a frame holding a JPEG, PNG, TIFF or PSD file turned and cropped by <paramref name="crop"/> (see
+    /// <see cref="AddImage(Rect, ImageSource, ImageFit, ImageCrop, string?)"/>).
+    /// </summary>
+    public GraphicFrame AddImage(Rect bounds, string imagePath, ImageFit fit, ImageCrop crop, string? name = null)
+    {
+        if (PdfInfo.IsPdf(imagePath))
+        {
+            if (!crop.IsNone)
+            {
+                throw new IdmlException("Only images can be turned and cropped in their frame, not PDF pages.");
+            }
+            return AddImage(bounds, imagePath, fit, name);
+        }
+        return AddImage(bounds, ImageSource.FromFile(imagePath), fit, crop, name);
+    }
+
+    /// <summary>
+    /// Adds a frame holding <paramref name="image"/>, turned and cropped by <paramref name="crop"/> and fitted into
+    /// <paramref name="bounds"/> (see <see cref="GraphicFrame.PlaceImage(ImageSource, ImageFit, ImageCrop)"/>). With an
+    /// <see cref="ImageCrop.Area"/>, the frame shrinks to where the part shown lands when that is smaller than
+    /// <paramref name="bounds"/> (<see cref="ImageFit.Fit"/>, or actual size), so the rest of the image stays hidden.
+    /// </summary>
+    public GraphicFrame AddImage(Rect bounds, ImageSource image, ImageFit fit, ImageCrop crop, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        // Before the frame is added: a wrong turn or crop leaves the page as it was.
+        crop.Check();
+        var shown = crop.Area is null ? bounds : GraphicFrame.CoveredBounds(bounds, image, fit, crop);
+        var frame = AddRectangle(shown, new ShapeStyle { Fill = Swatch.None, Stroke = Swatch.None }, name);
+        frame.PlaceImage(image, fit, crop);
+        return frame;
+    }
+
     private XElement NewItem(string kind, Rect pageBounds, string? name, string objectStyle, XElement geometry)
     {
         var spreadBounds = ToSpread(pageBounds);

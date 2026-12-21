@@ -50,7 +50,8 @@ public static partial class IdmlJson
         "autoSizeMinHeight", "balanceColumns", "firstBaseline", "firstBaselineMin", "ignoreWrap", "opticalMargin",
     ];
     private static readonly string[] TableItemFields = ["rows", "columnWidths", "headerRows", "rowHeight", "cellStyle", "headerStyle", "headerFill", "alternateFill", "cellInset"];
-    private static readonly string[] ImageItemFields = ["path", "fit"];
+    private static readonly string[] ImageItemFields = ["path", "fit", "imageRotation", "crop"];
+    private static readonly string[] CropFields = ["x", "y", "width", "height"];
     private static readonly string[] LineItemFields = ["x2", "y2", "startArrow", "endArrow"];
 
     // Names other formats use for a field of the spec (CSS, other layout APIs), so the warning can say which one is meant.
@@ -206,6 +207,10 @@ public static partial class IdmlJson
         CheckFields(item, path, [.. CommonItemFields, .. own], warnings, [.. others.Except(own)], $"a {type} item");
         CheckSpacing(item, path, warnings, "inset");
         CheckSpacing(item, path, warnings, "wrapOffset");
+        if (type == "image" && Property(item, "crop") is { } crop && ExpectObject(crop, $"{path}.crop", warnings))
+        {
+            CheckFields(crop, $"{path}.crop", CropFields, warnings);
+        }
         CheckHyperlink(item, path, warnings);
         if (type == "text" && Property(item, "continueFrom") is not null && (Property(item, "text") ?? Property(item, "paragraphs")) is not null)
         {

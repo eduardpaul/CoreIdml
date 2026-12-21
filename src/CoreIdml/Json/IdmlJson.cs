@@ -355,7 +355,9 @@ public static partial class IdmlJson
             case "image":
             {
                 var path = item.Path ?? throw new IdmlException("Image items need a path.");
-                created = Styled(page.AddImage(bounds, path, ParseFit(item.Fit), item.Name));
+                created = Styled(item.Crop is null && item.ImageRotation is null or 0
+                    ? page.AddImage(bounds, path, ParseFit(item.Fit), item.Name)
+                    : page.AddImage(bounds, path, ParseFit(item.Fit), ParseCrop(item), item.Name));
                 break;
             }
             case "table":
@@ -552,6 +554,10 @@ public static partial class IdmlJson
 
     private static string ArrowHeadError(string value, string field) =>
         $"Unknown {field} '{value}'. Use none, simple, simpleWide, triangle, triangleWide, barbed, curved, circle, circleSolid, square, squareSolid or bar.";
+
+    private static ImageCrop ParseCrop(ItemSpec item) => new(
+        item.ImageRotation ?? 0,
+        item.Crop is { } crop ? new Rect(crop.X, crop.Y, crop.Width, crop.Height) : null);
 
     private static ImageFit ParseFit(string? fit) =>
         string.IsNullOrEmpty(fit) ? ImageFit.Fill : ParseChoice<ImageFit>(fit, "fit");

@@ -338,7 +338,11 @@ By `type`:
   `strokeWeight`: a triangle is 10.7 pt long and 7.8 wide on a 2 pt line, 27 by 19.6 on an 8 pt line.
 - **`image`**: `path` is the **absolute** path of a JPEG, PNG, TIFF or PSD, or of a PDF or PDF-compatible
   Illustrator `.ai` (its first page is placed), linked (not embedded). `fit`: `fill` (default,
-  crops), `fit` (whole image), `stretch`, `center` or `original`.
+  crops), `fit` (whole image), `stretch`, `center` or `original`. `imageRotation` turns the image inside the frame
+  (degrees counter-clockwise, a multiple of 90; `rotation` turns the frame). `crop` (`x`, `y`, `width`, `height`,
+  fractions 0..1 of the image upright and turned) shows only that part, the fit applying to it: the whole image stays
+  placed, hidden by the frame, so it can be re-cropped in InDesign, and a frame larger than the part (`fit`) shrinks
+  to it.
 - **`table`**: a text frame holding a table.
   - `rows`: list of rows, each a list of cell texts.
   - `headerRows`, `columnWidths` (in `unit`), `rowHeight` (default 18 pt), `cellInset`.
