@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using CoreIdml.Dom;
+using CoreIdml.Json;
 using CoreIdml.Pdf;
 using CoreIdml.Samples;
 
@@ -171,6 +172,70 @@ public static class Corpus
         }
         scratch.Remove();
         return document;
+    }
+
+    /// <summary>
+    /// A report of many pages built from one spec, as the apps build theirs: about a hundred items a page, most of them
+    /// text frames with a story each, on layers, with a master, some threads and links. No files, so the same anywhere.
+    /// </summary>
+    public static IdmlDocument LargeDocument(int pages) => IdmlJson.CreateDocument(LargeSpec(pages));
+
+    public static DocumentSpec LargeSpec(int pages)
+    {
+        var spec = new DocumentSpec
+        {
+            Colors = [new ColorSpec { Name = "Dark", Cmyk = [0, 0, 0, 80] }, new ColorSpec { Name = "Light", Cmyk = [0, 0, 0, 10] }],
+            ParagraphStyles =
+            [
+                new StyleSpec { Name = "Label", Font = "Liberation Sans", FontStyle = "Bold", Size = 7, Leading = 8.5, Color = "Dark" },
+                new StyleSpec { Name = "Value", Font = "Liberation Serif", Size = 7.5, Leading = 9 },
+            ],
+            Masters =
+            [
+                new MasterSpec
+                {
+                    Name = "Report",
+                    Items =
+                    [
+                        new ItemSpec
+                        {
+                            Type = "text", X = 28, Y = 815, Width = 540, Height = 14,
+                            Paragraphs = [new ParagraphSpec { Style = "Label", Runs = [new RunSpec { Text = "Page " }, new RunSpec { Marker = "pageNumber" }] }],
+                        },
+                    ],
+                },
+            ],
+            Pages = [],
+        };
+        for (var p = 0; p < pages; p++)
+        {
+            var items = new List<ItemSpec>();
+            for (var i = 0; i < 100; i++)
+            {
+                var item = new ItemSpec { Type = i % 5 == 4 ? "rectangle" : "text", X = 28 + (i % 4 * 135), Y = 28 + (i / 4 * 31), Width = 130, Height = 29 };
+                if (item.Type == "rectangle")
+                {
+                    (item.Fill, item.Stroke, item.StrokeWeight, item.Layer) = ("Light", "Dark", 0.5, "Boxes");
+                }
+                else
+                {
+                    item.Name = string.Create(CultureInfo.InvariantCulture, $"p{p}-{i}");
+                    item.Style = i % 2 == 0 ? "Label" : "Value";
+                    item.Text = i % 2 == 0 ? string.Create(CultureInfo.InvariantCulture, $"Field {i} of page {p}") : Field(p, i / 6, i % 6);
+                    if (i == 52)
+                    {
+                        (item.Text, item.ContinueFrom) = (null, string.Create(CultureInfo.InvariantCulture, $"p{p}-{i - 2}"));
+                    }
+                    if (i == 60)
+                    {
+                        item.Hyperlink = new HyperlinkSpec { Page = (p + 1) % pages };
+                    }
+                }
+                items.Add(item);
+            }
+            spec.Pages.Add(new PageSpec { Items = items });
+        }
+        return spec;
     }
 
     /// <summary>Texts of every length, Spanish, some long enough to hyphenate and wrap over several lines.</summary>

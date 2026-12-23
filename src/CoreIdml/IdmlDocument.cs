@@ -20,13 +20,21 @@ public sealed partial class IdmlDocument : IDisposable
     private const string StylesPath = "Resources/Styles.xml";
     private const string PreferencesPath = "Resources/Preferences.xml";
     private const double SpreadVerticalGap = 180;
+    private static readonly XName StoryReference = IdmlNames.PackagingNamespace + "Story";
 
     private long nextId = -1;
 
-    // FindStory's index, and the version of designmap.xml it was built from (counted by DesignMap's Changed event).
-    private Dictionary<string, Story>? storyIndex;
-    private long storyIndexManifestVersion;
-    private long manifestVersion;
+    // The children of designmap.xml's root by name (DesignMapElements), and the version of it they were read at. The
+    // version counts elements added, removed and renamed through its Changed event, so edits made by hand count too.
+    private Dictionary<XName, List<XElement>> designMapIndex = [];
+    private long designMapIndexVersion;
+    private long designMapVersion;
+
+    // FindStory's index: each story with the designmap.xml reference that lists it.
+    private Dictionary<string, (Story Story, XElement Reference)>? storyIndex;
+
+    // The ids BatchStoryList gathers, each after a space; null outside a batch.
+    private StringBuilder? pendingStoryIds;
 
     private IdmlDocument(IdmlPackage package)
     {
@@ -37,7 +45,13 @@ public sealed partial class IdmlDocument : IDisposable
         {
             throw new IdmlException(IdmlErrorKind.InvalidFormat, "designmap.xml root is not a <Document> element.");
         }
-        DesignMap.Changed += (_, _) => manifestVersion++;
+        DesignMap.Changed += (changed, _) =>
+        {
+            if (changed is XElement)
+            {
+                designMapVersion++;
+            }
+        };
         Styles = new StyleCatalog(this);
         Swatches = new SwatchCatalog(this);
         Layers = new LayerCatalog(this);
@@ -359,26 +373,30 @@ public sealed partial class IdmlDocument : IDisposable
         {
             return null;
         }
-        if (storyIndex is not null && storyIndex.TryGetValue(id, out var indexed) && IsStillIndexed(indexed, id))
+        if (storyIndex is not null && storyIndex.TryGetValue(id, out var indexed) && IsStillIndexed(indexed.Story, indexed.Reference, id))
         {
-            return indexed;
+            return indexed.Story;
         }
-        var index = new Dictionary<string, Story>(StringComparer.Ordinal);
-        foreach (var story in Stories)
+        var index = new Dictionary<string, (Story Story, XElement Reference)>(StringComparer.Ordinal);
+        foreach (var reference in DesignMapElements(StoryReference))
         {
-            index.TryAdd(story.Id, story);
+            if (reference.Attribute("src")?.Value is { } path && Package.Contains(path))
+            {
+                var story = new Story(this, path, RootChild(path, "Story"));
+                index.TryAdd(story.Id, (story, reference));
+            }
         }
         storyIndex = index;
-        storyIndexManifestVersion = manifestVersion;
-        return index.GetValueOrDefault(id);
+        return index.TryGetValue(id, out var found) ? found.Story : null;
     }
 
     /// <summary>The story is still the one its part holds, with the same id, and still listed in designmap.xml.</summary>
-    private bool IsStillIndexed(Story story, string id) =>
+    private bool IsStillIndexed(Story story, XElement reference, string id) =>
         story.Id == id
         && Package.Contains(story.PartPath)
         && Package.GetXml(story.PartPath).Root?.Element("Story") == story.Element
-        && (storyIndexManifestVersion == manifestVersion || ManifestPaths("Story").Contains(story.PartPath, StringComparer.Ordinal));
+        && ((reference.Parent == DesignMap && reference.Name == StoryReference && reference.Attribute("src")?.Value == story.PartPath)
+            || ManifestPaths("Story").Contains(story.PartPath, StringComparer.Ordinal));
 
     /// <summary>Replaces text in every story. Matches within a single text run; returns the number of replacements.</summary>
     public int ReplaceText(string find, string replacement, StringComparison comparison = StringComparison.Ordinal) =>
@@ -422,8 +440,29 @@ public sealed partial class IdmlDocument : IDisposable
 
     // ---- designmap manifest ----------------------------------------------------------------------
 
+    /// <summary>
+    /// The children of designmap.xml's root named <paramref name="name"/>, in order. Kept until its elements change,
+    /// because it lists every story of the document, and layers, masters and the last story are looked up for each item
+    /// added or drawn.
+    /// </summary>
+    internal IReadOnlyList<XElement> DesignMapElements(XName name)
+    {
+        if (designMapIndexVersion != designMapVersion)
+        {
+            designMapIndex = [];
+            designMapIndexVersion = designMapVersion;
+        }
+        if (!designMapIndex.TryGetValue(name, out var elements))
+        {
+            // A new dictionary rather than a change to this one: reading a document never disturbs another reader.
+            elements = [.. DesignMap.Elements(name)];
+            designMapIndex = new Dictionary<XName, List<XElement>>(designMapIndex) { [name] = elements };
+        }
+        return elements;
+    }
+
     internal IEnumerable<string> ManifestPaths(string kind) =>
-        DesignMap.Elements(IdmlNames.PackagingNamespace + kind)
+        DesignMapElements(IdmlNames.PackagingNamespace + kind)
             .Select(element => element.Attribute("src")?.Value)
             .Where(path => path is not null && Package.Contains(path))
             .Select(path => path!);
@@ -433,7 +472,7 @@ public sealed partial class IdmlDocument : IDisposable
             ?? throw new IdmlException(IdmlErrorKind.InvalidFormat, $"Part '{path}' has no <{localName}> element.");
 
     /// <summary>Adds an <c>idPkg:*</c> reference in the position InDesign itself uses.</summary>
-    internal void AddManifestReference(string kind, string path)
+    internal XElement AddManifestReference(string kind, string path)
     {
         var reference = new XElement(IdmlNames.PackagingNamespace + kind, new XAttribute("src", path));
         var anchor = LastOf(kind) ?? kind switch
@@ -443,6 +482,7 @@ public sealed partial class IdmlDocument : IDisposable
             "Story" => LastOf("BackingStory") ?? LastOf("Spread"),
             _ => null,
         };
+        var version = designMapVersion;
         if (anchor is null)
         {
             DesignMap.Add(reference);
@@ -451,6 +491,13 @@ public sealed partial class IdmlDocument : IDisposable
         {
             anchor.AddAfterSelf(reference);
         }
+        if (designMapVersion == version + 1)
+        {
+            // It is the last of its kind now, and nothing else changed since LastOf read the index: true again with it.
+            designMapIndex[reference.Name].Add(reference);
+            designMapIndexVersion = designMapVersion;
+        }
+        return reference;
     }
 
     internal void RemoveManifestReference(string path)
@@ -459,7 +506,7 @@ public sealed partial class IdmlDocument : IDisposable
     }
 
     private XElement? LastOf(string kind, bool local = false) =>
-        DesignMap.Elements(local ? kind : IdmlNames.PackagingNamespace + kind).LastOrDefault();
+        DesignMapElements(local ? kind : IdmlNames.PackagingNamespace + kind) is [.., var last] ? last : null;
 
     internal string ActiveLayerId =>
         DesignMap.Attribute("ActiveLayer")?.Value
@@ -486,28 +533,73 @@ public sealed partial class IdmlDocument : IDisposable
             new XElement("InCopyExportOption",
                 new XAttribute("IncludeGraphicProxies", "true"),
                 new XAttribute("IncludeAllResources", "false")));
-        return new Story(this, AddStoryPart(story), story);
+        return AddStoryPart(story);
     }
 
     /// <summary>
     /// Adds <paramref name="story"/> (a Story element whose Self is a new id) as a story part of its own: the part,
-    /// its manifest entry and its place in the StoryList. Returns the part path.
+    /// its manifest entry and its place in the StoryList.
     /// </summary>
-    internal string AddStoryPart(XElement story)
+    internal Story AddStoryPart(XElement story)
     {
         var id = story.Attribute("Self")!.Value;
         var path = $"Stories/Story_{id}.xml";
         var root = IdmlXml.PackageRoot("Story", DomVersion);
         root.Add(story);
         Package.SetXml(path, new XDocument(root));
-        AddManifestReference("Story", path);
+        var added = new Story(this, path, story);
+        // Known to FindStory from here on, or the first lookup of every new story would read all of them again.
+        var reference = AddManifestReference("Story", path);
+        storyIndex?.TryAdd(id, (added, reference));
         var storyList = DesignMap.Attribute("StoryList")?.Value;
-        DesignMap.SetAttributeValue("StoryList", string.IsNullOrEmpty(storyList) ? id : storyList + " " + id);
-        return path;
+        if (string.IsNullOrEmpty(storyList))
+        {
+            DesignMap.SetAttributeValue("StoryList", id);
+        }
+        else if (pendingStoryIds is not null)
+        {
+            pendingStoryIds.Append(' ').Append(id);
+        }
+        else
+        {
+            DesignMap.SetAttributeValue("StoryList", storyList + " " + id);
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// Until disposed, the ids of the stories added are gathered and then put in the StoryList together: one at a time,
+    /// each writes the whole list again (200 KB of text for the 20,000 stories of a 300-page report). For adding many
+    /// stories with no caller's code in between, which could read the list.
+    /// </summary>
+    internal StoryListBatch BatchStoryList()
+    {
+        pendingStoryIds ??= new StringBuilder();
+        return new StoryListBatch(this);
+    }
+
+    internal readonly ref struct StoryListBatch(IdmlDocument document)
+    {
+        public void Dispose()
+        {
+            document.WritePendingStoryIds();
+            document.pendingStoryIds = null;
+        }
+    }
+
+    private void WritePendingStoryIds()
+    {
+        if (pendingStoryIds is { Length: > 0 })
+        {
+            DesignMap.SetAttributeValue("StoryList", DesignMap.Attribute("StoryList")?.Value + pendingStoryIds);
+            pendingStoryIds.Clear();
+        }
     }
 
     internal void DeleteStory(Story story)
     {
+        WritePendingStoryIds();
+        storyIndex?.Remove(story.Id);
         Package.Remove(story.PartPath);
         RemoveManifestReference(story.PartPath);
         var ids = (DesignMap.Attribute("StoryList")?.Value ?? string.Empty)

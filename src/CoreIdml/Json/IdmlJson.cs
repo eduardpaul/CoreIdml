@@ -159,6 +159,7 @@ public static partial class IdmlJson
         errors.AddRange(FindSpecErrors(document, spec, reuseExistingPages));
         ThrowSpecErrors(errors, creating: reuseExistingPages);
         var unit = spec.Unit;
+        using var storyList = document.BatchStoryList();
 
         foreach (var color in spec.Colors ?? [])
         {
@@ -234,6 +235,7 @@ public static partial class IdmlJson
         var masterPlans = RenderMasters(document, spec, reuseExistingPages, unit);
 
         var links = new SpecLinks();
+        var existingPages = reuseExistingPages ? document.Pages : [];
         var nextExisting = 0;
         foreach (var pageSpec in spec.Pages ?? [])
         {
@@ -243,9 +245,9 @@ public static partial class IdmlJson
                 var pages = document.Pages;
                 page = index >= 0 && index < pages.Count ? pages[index] : throw new IdmlException(IdmlErrorKind.NotFound, $"Page index {index} does not exist.");
             }
-            else if (reuseExistingPages && nextExisting < document.Pages.Count)
+            else if (nextExisting < existingPages.Count)
             {
-                page = document.Pages[nextExisting++];
+                page = existingPages[nextExisting++];
             }
             else
             {

@@ -90,9 +90,12 @@ public sealed partial class IdmlDocument
             }
         }
 
-        foreach (var story in stories)
+        using (BatchStoryList())
         {
-            AddStoryPart(Remap(new XElement(story.Element), idMap, layerMap));
+            foreach (var story in stories)
+            {
+                AddStoryPart(Remap(new XElement(story.Element), idMap, layerMap));
+            }
         }
 
         foreach (var entry in structureEntries)

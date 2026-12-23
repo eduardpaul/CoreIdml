@@ -452,7 +452,7 @@ public sealed partial class LayerCatalog
         this.document = document;
     }
 
-    public IReadOnlyList<Layer> All => document.DesignMap.Elements("Layer").Select(element => new Layer(document, element)).ToList();
+    public IReadOnlyList<Layer> All => document.DesignMapElements("Layer").Select(element => new Layer(document, element)).ToList();
 
     public Layer? Find(string name) => All.FirstOrDefault(layer => layer.Name == name);
 

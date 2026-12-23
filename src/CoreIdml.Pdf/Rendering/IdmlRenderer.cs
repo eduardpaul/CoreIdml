@@ -30,6 +30,8 @@ internal sealed partial class IdmlRenderer : IDisposable
     private PdfDocumentBuilder? pdf;
     // Page-dependent markers and variables, for the document being rendered.
     private TextVariables? variables;
+    // Each page's place in the document being rendered, by id: Page.Index searches for it, and every frame asks.
+    private Dictionary<string, int>? pageIndexes;
     // The document page being drawn: master text is composed for it.
     private Page? drawingPage;
 
@@ -101,6 +103,11 @@ internal sealed partial class IdmlRenderer : IDisposable
             OverprintBlack = document.DocumentPreference?.Attribute("OverprintBlack")?.Value != "false",
         };
         var pages = document.Pages;
+        pageIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            pageIndexes.TryAdd(pages[i].Id, i);
+        }
         var selected = options.Pages is { Count: > 0 } wanted
             ? wanted.Where(number => number >= 1 && number <= pages.Count).Select(number => pages[number - 1]).ToList()
             : pages.ToList();
@@ -296,7 +303,7 @@ internal sealed partial class IdmlRenderer : IDisposable
             pageName,
             BaselineGridOf(frame, chain, inner.Y, inner.Y + inset.Top))
         {
-            PageIndex = page?.Index ?? -1,
+            PageIndex = page is null ? -1 : PageIndex(page),
             OddPage = page is null || IsOddPage(page),
             Bounds = inner,
             Page = page is null ? null : PageArea(frame, page),
@@ -390,15 +397,18 @@ internal sealed partial class IdmlRenderer : IDisposable
     /// is even), or, for a name without digits (roman numerals), the right-hand side in a facing document, or the
     /// position in the document.
     /// </summary>
-    private static bool IsOddPage(Page page)
+    private bool IsOddPage(Page page)
     {
         var digit = page.Name.LastOrDefault(char.IsAsciiDigit);
         if (digit != default)
         {
             return (digit - '0') % 2 == 1;
         }
-        return page.Document.FacingPages ? !page.IsLeftPage : page.Index % 2 == 0;
+        return page.Document.FacingPages ? !page.IsLeftPage : PageIndex(page) % 2 == 0;
     }
+
+    /// <summary><see cref="Page.Index"/>: looked up while a document is rendered, searched for when only measuring.</summary>
+    private int PageIndex(Page page) => pageIndexes is null ? page.Index : pageIndexes.GetValueOrDefault(page.Id, -1);
 
     /// <summary>
     /// How far the text of a frame stays inside its path: the inset spacing plus the part of a visible stroke that

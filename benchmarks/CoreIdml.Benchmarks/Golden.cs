@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using CoreIdml.Dom;
 using CoreIdml.Json;
 using CoreIdml.Pdf;
+using CoreIdml.Xml;
 
 namespace CoreIdml.Benchmarks;
 
@@ -66,6 +67,16 @@ public static partial class Golden
             Record("report.idml.txt", DescribeZip(report.ToArray()));
             Record("report.pdf", Pdf(report, Corpus.ExportOptions()));
             Record("report.max-dpi.pdf", Pdf(report, Capped(Corpus.ExportOptions())));
+        }
+
+        using (var large = Corpus.LargeDocument(40))
+        {
+            Record("many-pages.idml.txt", DescribeZip(large.ToArray()));
+            Record("many-pages.pdf", Pdf(large, Corpus.ExportOptions()));
+            EditLarge(large);
+            Record("many-pages.edited.idml.txt", DescribeZip(large.ToArray()));
+            Record("many-pages.edited.designmap.xml", large.Package.GetBytes(IdmlNames.DesignMapPath).ToArray());
+            Record("many-pages.edited.pdf", Pdf(large, Corpus.ExportOptions()));
         }
 
         if (Corpus.Logo is not null)
@@ -146,6 +157,41 @@ public static partial class Golden
             builder.Append(CultureInfo.InvariantCulture, $"{entry.FullName} {entry.CompressedLength} {entry.Length} {entry.Crc32:X8} {Convert.ToHexStringLower(SHA256.HashData(bytes))}\n");
         }
         return Encoding.UTF8.GetBytes(builder.ToString());
+    }
+
+    /// <summary>
+    /// Everything that changes which parts designmap.xml lists, between additions: the order of the manifest and of the
+    /// StoryList must come out the same however they are looked up.
+    /// </summary>
+    private static void EditLarge(IdmlDocument document)
+    {
+        void AddText(int page, string text) => document.Pages[page].AddText(new Rect(40, 40, 200, 30), text, name: text);
+
+        AddText(0, "added first");
+        document.Pages[1].PageItems.OfType<TextFrame>().Skip(3).First().Remove();
+        AddText(1, "added after a deletion");
+        document.DeletePage(5);
+        document.MovePage(20, 2);
+        AddText(2, "added after deleting and moving pages");
+        using (var source = Corpus.LargeDocument(3))
+        {
+            document.ImportPages(source, 2, 0);
+        }
+        AddText(39, "added to an imported page");
+
+        // By hand, as designmap.xml is reachable: a story unlisted, one listed elsewhere, the StoryList reordered.
+        var stories = document.DesignMap.Elements(IdmlNames.PackagingNamespace + "Story").ToList();
+        stories[10].Remove();
+        stories[^1].Remove();
+        stories[4].AddBeforeSelf(stories[^1]);
+        var list = document.DesignMap.Attribute("StoryList")!;
+        list.Value = string.Join(' ', list.Value.Split(' ').Reverse());
+        AddText(3, "added after editing the manifest");
+        document.Layers.Add("Added layer");
+        document.InsertPage(7);
+        AddText(7, "added to an inserted page");
+        document.DuplicatePageItem(document.FindPageItem("added first")!, document.Pages[9]);
+        IdmlJson.Apply(document, """{"pages":[{"items":[{"type":"text","x":40,"y":40,"width":200,"height":60,"text":"applied"},{"type":"text","x":40,"y":120,"width":200,"height":60,"text":"applied too"}]}]}""");
     }
 
     /// <summary>
